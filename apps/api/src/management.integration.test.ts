@@ -286,6 +286,7 @@ async function cleanupFixture(): Promise<void> {
     await transaction.clientProperty.deleteMany({ where: { organizationId: fixture.organizationId } });
     await transaction.clientProfile.deleteMany({ where: { organizationId: fixture.organizationId } });
     await transaction.employeeProfile.deleteMany({ where: { organizationId: fixture.organizationId } });
+    await transaction.userPermissionOverride.deleteMany({ where: { organizationId: fixture.organizationId } });
     await transaction.user.deleteMany({ where: { organizationId: fixture.organizationId } });
     await transaction.complaintCategory.deleteMany({ where: { organizationId: fixture.organizationId } });
     await transaction.property.deleteMany({ where: { organizationId: fixture.organizationId } });
