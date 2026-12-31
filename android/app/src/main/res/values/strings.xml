@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Community Maintenance Portal</string>
+    <string name="title_activity_main">Community Maintenance Portal</string>
+    <string name="package_name">com.communitymaintenance.portal</string>
+    <string name="custom_url_scheme">com.communitymaintenance.portal</string>
+</resources>

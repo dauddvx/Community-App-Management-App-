@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Stop Community Maintenance Portal
+Comment=Stop the local Community Maintenance Portal
+Exec=/media/daud/New Volume/Community Maintanance Portal (APP)/stop-cmp.sh
+Icon=/media/daud/New Volume/Community Maintanance Portal (APP)/cmp-icon.png
+Terminal=false
+Categories=Development;Utility;

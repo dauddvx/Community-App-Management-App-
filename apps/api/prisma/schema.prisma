@@ -1,0 +1,1157 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+enum ViolationCategoryCode {
+  UNAUTHORIZED_PARKING
+  IMPROPER_WASTE_DISPOSAL
+  NOISE_COMPLAINT
+  UNAUTHORIZED_CONSTRUCTION
+  BLOCKING_COMMON_AREAS
+  PREMISES_POLICY
+
+  @@map("ViolationCategory")
+}
+
+enum ViolationHistoryEventType {
+  REPORTED
+  REVIEWED
+  WARNING_ISSUED
+  ACTION_REQUIRED
+  RESOLVED
+  CLOSED
+  ADMIN_REMARK
+  CLIENT_RESPONSE
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleCode {
+  ADMIN
+  CLIENT
+  MANAGER
+  WORKER
+  FIELD_WORKER
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  INVITATION_REVOKED
+  SUSPENDED
+}
+
+enum PropertyType {
+  RESIDENTIAL
+  COMMERCIAL
+  MIXED_USE
+}
+
+enum ComplaintStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  VERIFIED
+  CLOSED
+  REOPENED
+  REJECTED
+}
+
+enum ComplaintPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ComplaintAttachmentKind {
+  SUBMISSION
+  RESOLUTION
+  BEFORE_MAINTENANCE
+  AFTER_MAINTENANCE
+  COMPLAINT_EVIDENCE
+  ADDITIONAL_EVIDENCE
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskHistoryEventType {
+  STATUS_CHANGED
+  ASSIGNED
+  REASSIGNED
+  ACKNOWLEDGED
+  WORK_NOTE
+  WORK_STARTED
+  RESOLVED
+}
+
+enum ViolationStatus {
+  REPORTED
+  UNDER_REVIEW
+  WARNING_ISSUED
+  ACTION_REQUIRED
+  RESOLVED
+  CLOSED
+}
+
+enum ViolationWarningStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  EXPIRED
+  VOID
+}
+
+enum ViolationFineStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  VOID
+}
+
+enum ViolationAppealStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum NotificationType {
+  COMPLAINT_UPDATE
+  VIOLATION_NOTICE
+  TASK_ASSIGNMENT
+  INVOICE_ISSUED
+  SYSTEM
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+  CORRECTION_REQUIRED
+  ISSUED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  VOID
+}
+
+enum InvoiceSource {
+  MONTHLY
+  COMPLAINT
+  VIOLATION_FINE
+}
+
+enum InvoiceChargeType {
+  SERVICE
+  LABOUR
+  MATERIAL
+  ADDITIONAL
+}
+
+enum InvoiceVerificationEvent {
+  CREATED
+  UPDATED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CORRECTION_REQUESTED
+  ISSUED
+}
+
+enum InvoiceEmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum InvoiceAdjustmentType {
+  CHARGE
+  CREDIT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  CHECK
+  ONLINE
+  OTHER
+}
+
+enum OneTimeTokenPurpose {
+  ACCOUNT_ACTIVATION
+  PASSWORD_RESET
+  EMAIL_CHANGE
+}
+
+model Organization {
+  id                            String                       @id @default(uuid()) @db.Uuid
+  name                          String                       @db.VarChar(160)
+  slug                          String                       @unique @db.VarChar(80)
+  deletedAt                     DateTime?                    @map("deleted_at") @db.Timestamptz(3)
+  requireBeforeMaintenancePhoto Boolean                      @default(true) @map("require_before_maintenance_photo")
+  requireAfterMaintenancePhoto  Boolean                      @default(true) @map("require_after_maintenance_photo")
+  createdAt                     DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                     DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  roles                         Role[]
+  rolePermissions               RolePermission[]
+  userPermissionOverrides       UserPermissionOverride[]
+  users                         User[]
+  properties                    Property[]
+  clientProfiles                ClientProfile[]
+  employeeProfiles              EmployeeProfile[]
+  clientProperties              ClientProperty[]
+  complaintCategories           ComplaintCategory[]
+  complaints                    Complaint[]
+  complaintAttachments          ComplaintAttachment[]
+  complaintRemarks              ComplaintRemark[]
+  taskAssignments               TaskAssignment[]
+  taskHistories                 TaskHistory[]
+  violations                    Violation[]
+  violationCategories           ViolationCategory[]
+  violationHistories            ViolationHistory[]
+  violationAttachments          ViolationAttachment[]
+  violationWarnings             ViolationWarning[]
+  violationFines                ViolationFine[]
+  violationAppeals              ViolationAppeal[]
+  notifications                 Notification[]
+  refreshTokens                 RefreshToken[]
+  auditLogs                     AuditLog[]
+  tenantDirectory               TenantDirectory?
+  oneTimeTokens                 OneTimeToken[]
+  serviceCategories             ServiceCategory[]
+  maintenanceServices           MaintenanceService[]
+  servicePricing                ServicePricing[]
+  billingSettings               BillingSettings?
+  invoices                      Invoice[]
+  invoiceItems                  InvoiceItem[]
+  invoiceAdjustments            InvoiceAdjustment[]
+  paymentRecords                PaymentRecord[]
+  invoiceEmailLogs              InvoiceEmailLog[]
+  billingJobRuns                BillingJobRun[]
+  invoiceVerificationHistory    InvoiceVerificationHistory[]
+  invoiceAttachments            InvoiceAttachment[]
+
+  @@map("organizations")
+}
+
+model Role {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  code           RoleCode
+  name           String       @db.VarChar(80)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  users          User[]
+  permissions    RolePermission[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, name])
+  @@map("roles")
+}
+
+model Permission {
+  id          String                    @id @default(uuid()) @db.Uuid
+  module      String                    @db.VarChar(80)
+  action      String                    @db.VarChar(20)
+  description String                    @db.VarChar(200)
+  createdAt   DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  roleGrants  RolePermission[]
+  overrides   UserPermissionOverride[]
+
+  @@unique([module, action])
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  roleId         String       @map("role_id") @db.Uuid
+  permissionId   String       @map("permission_id") @db.Uuid
+  granted        Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
+  permission     Permission   @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, roleId, permissionId])
+  @@index([organizationId, roleId, granted])
+  @@map("role_permissions")
+}
+
+model UserPermissionOverride {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  permissionId    String       @map("permission_id") @db.Uuid
+  granted         Boolean
+  expiresAt       DateTime?    @map("expires_at") @db.Timestamptz(3)
+  grantedByUserId String       @map("granted_by_user_id") @db.Uuid
+  reason          String?      @db.VarChar(500)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User         @relation("PermissionOverrideTarget", fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+  grantedBy       User         @relation("PermissionOverrideGrantor", fields: [organizationId, grantedByUserId], references: [organizationId, id], onDelete: Restrict)
+  permission      Permission   @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId, permissionId])
+  @@index([organizationId, userId, expiresAt])
+  @@index([organizationId, grantedByUserId, createdAt])
+  @@map("user_permission_overrides")
+}
+
+model User {
+  id                        String                       @id @default(uuid()) @db.Uuid
+  organizationId            String                       @map("organization_id") @db.Uuid
+  roleId                    String                       @map("role_id") @db.Uuid
+  email                     String                       @db.VarChar(320)
+  username                  String?                      @db.VarChar(80)
+  pendingEmail              String?                      @map("pending_email") @db.VarChar(320)
+  displayName               String                       @map("display_name") @db.VarChar(160)
+  passwordHash              String                       @map("password_hash") @db.VarChar(255)
+  phone                     String?                      @db.VarChar(32)
+  isOriginalSuperAdmin      Boolean                      @default(false) @map("is_original_super_admin")
+  authVersion               Int                          @default(0) @map("auth_version")
+  status                    UserStatus                   @default(ACTIVE)
+  deletedAt                 DateTime?                    @map("deleted_at") @db.Timestamptz(3)
+  createdAt                 DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization              Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  role                      Role                         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  clientProfile             ClientProfile?
+  employeeProfile           EmployeeProfile?
+  complaintAttachments      ComplaintAttachment[]        @relation("ComplaintAttachmentUploader")
+  complaintRemarks          ComplaintRemark[]
+  assignmentsMade           TaskAssignment[]             @relation("TaskAssignedBy")
+  taskHistories             TaskHistory[]
+  reportedViolations        Violation[]                  @relation("ViolationReporter")
+  violationAttachments      ViolationAttachment[]        @relation("ViolationAttachmentUploader")
+  violationHistories        ViolationHistory[]
+  violationAppeals           ViolationAppeal[]        @relation("ViolationAppealSubmitter")
+  violationAppealsReviewed   ViolationAppeal[]        @relation("ViolationAppealReviewer")
+  violationWarningsIssued   ViolationWarning[]           @relation("ViolationWarningIssuer")
+  violationFinesProposed    ViolationFine[]              @relation("ViolationFineProposer")
+  violationFinesApproved    ViolationFine[]              @relation("ViolationFineApprover")
+  notifications             Notification[]
+  refreshTokens             RefreshToken[]
+  oneTimeTokens             OneTimeToken[]
+  auditLogs                 AuditLog[]                   @relation("AuditActor")
+  permissionOverrides       UserPermissionOverride[]      @relation("PermissionOverrideTarget")
+  permissionGrants          UserPermissionOverride[]      @relation("PermissionOverrideGrantor")
+  issuedInvoices            Invoice[]                    @relation("InvoiceIssuer")
+  createdInvoices           Invoice[]                    @relation("InvoiceCreator")
+  verifiedInvoices          Invoice[]                    @relation("InvoiceVerifier")
+  approvedInvoices          Invoice[]                    @relation("InvoiceApprover")
+  invoiceAdjustments        InvoiceAdjustment[]          @relation("InvoiceAdjustmentActor")
+  invoiceVerificationEvents InvoiceVerificationHistory[]
+  invoiceAttachments        InvoiceAttachment[]          @relation("InvoiceAttachmentUploader")
+  recordedPayments          PaymentRecord[]              @relation("PaymentRecorder")
+  servicePricingUpdates     ServicePricing[]             @relation("ServicePricingUpdater")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, email])
+  @@unique([organizationId, username])
+  @@unique([organizationId, pendingEmail])
+  @@index([organizationId, roleId, status])
+  @@index([organizationId, deletedAt])
+  @@map("users")
+}
+
+model Property {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  code             String           @db.VarChar(40)
+  name             String           @db.VarChar(160)
+  propertyType     PropertyType     @map("property_type")
+  addressLine1     String           @map("address_line_1") @db.VarChar(200)
+  addressLine2     String?          @map("address_line_2") @db.VarChar(200)
+  city             String           @db.VarChar(100)
+  region           String?          @db.VarChar(100)
+  postalCode       String?          @map("postal_code") @db.VarChar(24)
+  countryCode      String           @default("US") @map("country_code") @db.Char(2)
+  isActive         Boolean          @default(true) @map("is_active")
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  clientProperties ClientProperty[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive, name])
+  @@index([organizationId, city])
+  @@map("properties")
+}
+
+model ClientProfile {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  clientNumber     String           @map("client_number") @db.VarChar(40)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user             User             @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Restrict)
+  clientProperties ClientProperty[]
+  invoices         Invoice[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, userId])
+  @@unique([organizationId, clientNumber])
+  @@index([organizationId, deletedAt])
+  @@map("client_profiles")
+}
+
+model EmployeeProfile {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  employeeNumber  String           @map("employee_number") @db.VarChar(40)
+  jobTitle        String?          @map("job_title") @db.VarChar(100)
+  department      String?          @db.VarChar(100)
+  isActive        Boolean          @default(true) @map("is_active")
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user            User             @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Restrict)
+  taskAssignments TaskAssignment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, userId])
+  @@unique([organizationId, employeeNumber])
+  @@index([organizationId, isActive, deletedAt])
+  @@map("employee_profiles")
+}
+
+model ClientProperty {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  clientProfileId String        @map("client_profile_id") @db.Uuid
+  propertyId      String        @map("property_id") @db.Uuid
+  isPrimary       Boolean       @default(false) @map("is_primary")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  clientProfile   ClientProfile @relation(fields: [organizationId, clientProfileId], references: [organizationId, id], onDelete: Restrict)
+  property        Property      @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  complaints      Complaint[]
+  violations      Violation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, clientProfileId, propertyId])
+  @@index([organizationId, clientProfileId])
+  @@index([organizationId, propertyId])
+  @@map("client_properties")
+}
+
+model ComplaintCategory {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(100)
+  slug           String       @db.VarChar(100)
+  description    String?      @db.VarChar(500)
+  isActive       Boolean      @default(true) @map("is_active")
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaints     Complaint[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, slug])
+  @@index([organizationId, isActive, name])
+  @@map("complaint_categories")
+}
+
+model Complaint {
+  id                   String                @id @default(uuid()) @db.Uuid
+  organizationId       String                @map("organization_id") @db.Uuid
+  reference            String                @db.VarChar(32)
+  clientPropertyId     String                @map("client_property_id") @db.Uuid
+  categoryId           String                @map("category_id") @db.Uuid
+  title                String                @db.VarChar(180)
+  description          String                @db.Text
+  status               ComplaintStatus       @default(SUBMITTED)
+  priority             ComplaintPriority     @default(NORMAL)
+  submittedAt          DateTime              @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  resolvedAt           DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  closedAt             DateTime?             @map("closed_at") @db.Timestamptz(3)
+  deletedAt            DateTime?             @map("deleted_at") @db.Timestamptz(3)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  clientProperty       ClientProperty        @relation(fields: [organizationId, clientPropertyId], references: [organizationId, id], onDelete: Restrict)
+  category             ComplaintCategory     @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  attachments          ComplaintAttachment[]
+  remarks              ComplaintRemark[]
+  assignments          TaskAssignment[]
+  history              TaskHistory[]
+  billable             Boolean               @default(false)
+  maintenanceServiceId String?               @map("maintenance_service_id") @db.Uuid
+  billableQuantity     Int                   @default(1) @map("billable_quantity")
+  maintenanceService   MaintenanceService?   @relation(fields: [organizationId, maintenanceServiceId], references: [organizationId, id], onDelete: Restrict)
+  invoiceItems         InvoiceItem[]
+  invoices             Invoice[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, reference])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, priority, status])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, clientPropertyId, createdAt])
+  @@index([organizationId, categoryId, createdAt])
+  @@index([organizationId, billable, status, resolvedAt])
+  @@map("complaints")
+}
+
+model ComplaintAttachment {
+  id               String                  @id @default(uuid()) @db.Uuid
+  organizationId   String                  @map("organization_id") @db.Uuid
+  complaintId      String                  @map("complaint_id") @db.Uuid
+  taskAssignmentId String?                 @map("task_assignment_id") @db.Uuid
+  uploadedByUserId String                  @map("uploaded_by_user_id") @db.Uuid
+  storageKey       String                  @unique @map("storage_key") @db.VarChar(512)
+  originalName     String                  @map("original_name") @db.VarChar(255)
+  contentType      String                  @map("content_type") @db.VarChar(127)
+  contentHash      String?                 @map("content_hash") @db.Char(64)
+  kind             ComplaintAttachmentKind @default(SUBMISSION)
+  sizeBytes        Int                     @map("size_bytes")
+  deletedAt        DateTime?               @map("deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint        Complaint               @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Cascade)
+  taskAssignment   TaskAssignment?         @relation(fields: [organizationId, taskAssignmentId, complaintId], references: [organizationId, id, complaintId], onDelete: Restrict)
+  uploadedBy       User                    @relation("ComplaintAttachmentUploader", fields: [organizationId, uploadedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, taskAssignmentId, contentHash, kind])
+  @@index([organizationId, complaintId, createdAt])
+  @@index([organizationId, taskAssignmentId, kind, createdAt])
+  @@map("complaint_attachments")
+}
+
+model ComplaintRemark {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  complaintId    String       @map("complaint_id") @db.Uuid
+  authorUserId   String       @map("author_user_id") @db.Uuid
+  body           String       @db.VarChar(4000)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint      Complaint    @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Cascade)
+  author         User         @relation(fields: [organizationId, authorUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, complaintId, createdAt])
+  @@map("complaint_remarks")
+}
+
+model TaskAssignment {
+  id                String                @id @default(uuid()) @db.Uuid
+  organizationId    String                @map("organization_id") @db.Uuid
+  complaintId       String                @map("complaint_id") @db.Uuid
+  employeeProfileId String                @map("employee_profile_id") @db.Uuid
+  assignedByUserId  String                @map("assigned_by_user_id") @db.Uuid
+  status            AssignmentStatus      @default(ASSIGNED)
+  priority          ComplaintPriority     @default(NORMAL)
+  instructions      String?               @db.VarChar(2000)
+  dueAt             DateTime?             @map("due_at") @db.Timestamptz(3)
+  assignedAt        DateTime              @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  endedAt           DateTime?             @map("ended_at") @db.Timestamptz(3)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint         Complaint             @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Restrict)
+  employeeProfile   EmployeeProfile       @relation(fields: [organizationId, employeeProfileId], references: [organizationId, id], onDelete: Restrict)
+  assignedBy        User                  @relation("TaskAssignedBy", fields: [organizationId, assignedByUserId], references: [organizationId, id], onDelete: Restrict)
+  history           TaskHistory[]
+  invoiceItems      InvoiceItem[]
+  invoices          Invoice[]
+  attachments       ComplaintAttachment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, id, complaintId])
+  @@index([organizationId, employeeProfileId, status, assignedAt])
+  @@index([organizationId, complaintId, assignedAt])
+  @@index([organizationId, endedAt])
+  @@map("task_assignments")
+}
+
+model ServiceCategory {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  name           String               @db.VarChar(100)
+  description    String?              @db.VarChar(500)
+  isActive       Boolean              @default(true) @map("is_active")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  services       MaintenanceService[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive, name])
+  @@map("service_categories")
+}
+
+model MaintenanceService {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  categoryId     String          @map("category_id") @db.Uuid
+  name           String          @db.VarChar(160)
+  description    String?         @db.VarChar(500)
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  category       ServiceCategory @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  pricing        ServicePricing?
+  complaints     Complaint[]
+  invoiceItems   InvoiceItem[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, categoryId, name])
+  @@index([organizationId, isActive, name])
+  @@map("maintenance_services")
+}
+
+model ServicePricing {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  serviceId      String             @map("service_id") @db.Uuid
+  unitPrice      Decimal            @map("unit_price") @db.Decimal(12, 2)
+  currency       String             @default("PKR") @db.Char(3)
+  updatedById    String             @map("updated_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  service        MaintenanceService @relation(fields: [organizationId, serviceId], references: [organizationId, id], onDelete: Cascade)
+  updatedBy      User               @relation("ServicePricingUpdater", fields: [organizationId, updatedById], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, serviceId])
+  @@index([organizationId, updatedAt])
+  @@map("service_pricing")
+}
+
+model BillingSettings {
+  organizationId            String       @id @map("organization_id") @db.Uuid
+  currency                  String       @default("PKR") @db.Char(3)
+  contactEmail              String?      @map("contact_email") @db.VarChar(320)
+  contactPhone              String?      @map("contact_phone") @db.VarChar(32)
+  organizationAddress       String?      @map("organization_address") @db.VarChar(500)
+  taxPercent                Decimal      @default(0) @map("tax_percent") @db.Decimal(5, 2)
+  discountPercent           Decimal      @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  dueDays                   Int          @default(14) @map("due_days")
+  billingDay                Int          @default(1) @map("billing_day")
+  timeZone                  String       @default("Asia/Karachi") @map("time_zone") @db.VarChar(80)
+  autoIssue                 Boolean      @default(false) @map("auto_issue")
+  managerCanCreateBills     Boolean      @default(true) @map("manager_can_create_bills")
+  managerCanVerifyBills     Boolean      @default(true) @map("manager_can_verify_bills")
+  managerCanSendInvoices    Boolean      @default(true) @map("manager_can_send_invoices")
+  fieldWorkerCanCreateBills Boolean      @default(false) @map("field_worker_can_create_bills")
+  updatedAt                 DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization              Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("billing_settings")
+}
+
+model Invoice {
+  id                          String                       @id @default(uuid()) @db.Uuid
+  organizationId              String                       @map("organization_id") @db.Uuid
+  clientProfileId             String                       @map("client_profile_id") @db.Uuid
+  invoiceNumber               String                       @map("invoice_number") @db.VarChar(40)
+  source                      InvoiceSource                @default(MONTHLY)
+  organizationNameSnapshot    String                       @map("organization_name_snapshot") @db.VarChar(160)
+  organizationContactEmail    String?                      @map("organization_contact_email") @db.VarChar(320)
+  organizationContactPhone    String?                      @map("organization_contact_phone") @db.VarChar(32)
+  organizationAddressSnapshot String?                      @map("organization_address_snapshot") @db.VarChar(500)
+  periodStart                 DateTime                     @map("period_start") @db.Date
+  periodEnd                   DateTime                     @map("period_end") @db.Date
+  status                      InvoiceStatus                @default(DRAFT)
+  currency                    String                       @default("PKR") @db.Char(3)
+  subtotal                    Decimal                      @default(0) @db.Decimal(12, 2)
+  taxPercent                  Decimal                      @default(0) @map("tax_percent") @db.Decimal(5, 2)
+  taxAmount                   Decimal                      @default(0) @map("tax_amount") @db.Decimal(12, 2)
+  additionalCharges           Decimal                      @default(0) @map("additional_charges") @db.Decimal(12, 2)
+  discount                    Decimal                      @default(0) @db.Decimal(12, 2)
+  manualDiscount              Decimal                      @default(0) @map("manual_discount") @db.Decimal(12, 2)
+  total                       Decimal                      @default(0) @db.Decimal(12, 2)
+  generatedAt                 DateTime                     @default(now()) @map("generated_at") @db.Timestamptz(3)
+  dueAt                       DateTime                     @map("due_at") @db.Timestamptz(3)
+  issuedAt                    DateTime?                    @map("issued_at") @db.Timestamptz(3)
+  issuedByUserId              String?                      @map("issued_by_user_id") @db.Uuid
+  complaintId                 String?                      @map("complaint_id") @db.Uuid
+  violationFineId             String?                      @map("violation_fine_id") @db.Uuid
+  taskAssignmentId            String?                      @map("task_assignment_id") @db.Uuid
+  createdByUserId             String?                      @map("created_by_user_id") @db.Uuid
+  verifiedByUserId            String?                      @map("verified_by_user_id") @db.Uuid
+  approvedByUserId            String?                      @map("approved_by_user_id") @db.Uuid
+  submittedAt                 DateTime?                    @map("submitted_at") @db.Timestamptz(3)
+  verifiedAt                  DateTime?                    @map("verified_at") @db.Timestamptz(3)
+  approvedAt                  DateTime?                    @map("approved_at") @db.Timestamptz(3)
+  createdAt                   DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                   DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization                Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  clientProfile               ClientProfile                @relation(fields: [organizationId, clientProfileId], references: [organizationId, id], onDelete: Restrict)
+  issuedBy                    User?                        @relation("InvoiceIssuer", fields: [organizationId, issuedByUserId], references: [organizationId, id], onDelete: Restrict)
+  createdBy                   User?                        @relation("InvoiceCreator", fields: [organizationId, createdByUserId], references: [organizationId, id], onDelete: Restrict)
+  verifiedBy                  User?                        @relation("InvoiceVerifier", fields: [organizationId, verifiedByUserId], references: [organizationId, id], onDelete: Restrict)
+  approvedBy                  User?                        @relation("InvoiceApprover", fields: [organizationId, approvedByUserId], references: [organizationId, id], onDelete: Restrict)
+  complaint                   Complaint?                   @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Restrict)
+  violationFine               ViolationFine?               @relation(fields: [organizationId, violationFineId], references: [organizationId, id], onDelete: Restrict)
+  taskAssignment              TaskAssignment?              @relation(fields: [organizationId, taskAssignmentId, complaintId], references: [organizationId, id, complaintId], onDelete: Restrict)
+  items                       InvoiceItem[]
+  adjustments                 InvoiceAdjustment[]
+  payments                    PaymentRecord[]
+  emailLogs                   InvoiceEmailLog[]
+  verificationHistory         InvoiceVerificationHistory[]
+  attachments                 InvoiceAttachment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, invoiceNumber])
+  @@unique([organizationId, violationFineId])
+  @@index([organizationId, source, periodStart, periodEnd])
+  @@index([organizationId, complaintId, status])
+  @@index([organizationId, taskAssignmentId])
+  @@index([organizationId, createdByUserId, createdAt])
+  @@index([organizationId, status, dueAt])
+  @@index([organizationId, periodStart, periodEnd])
+  @@index([organizationId, clientProfileId, generatedAt])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id                      String              @id @default(uuid()) @db.Uuid
+  organizationId          String              @map("organization_id") @db.Uuid
+  invoiceId               String              @map("invoice_id") @db.Uuid
+  taskAssignmentId        String              @map("task_assignment_id") @db.Uuid
+  complaintId             String              @map("complaint_id") @db.Uuid
+  maintenanceServiceId    String?             @map("maintenance_service_id") @db.Uuid
+  descriptionSnapshot     String              @map("description_snapshot") @db.VarChar(500)
+  serviceCategorySnapshot String?             @map("service_category_snapshot") @db.VarChar(100)
+  chargeType             InvoiceChargeType  @default(SERVICE) @map("charge_type")
+  propertySnapshot        String              @map("property_snapshot") @db.VarChar(320)
+  quantity                Int                 @default(1)
+  unitPrice               Decimal             @map("unit_price") @db.Decimal(12, 2)
+  lineTotal               Decimal             @map("line_total") @db.Decimal(12, 2)
+  createdAt               DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization            Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice                 Invoice             @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  taskAssignment          TaskAssignment      @relation(fields: [organizationId, taskAssignmentId], references: [organizationId, id], onDelete: Restrict)
+  complaint               Complaint           @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Restrict)
+  maintenanceService      MaintenanceService? @relation(fields: [organizationId, maintenanceServiceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, complaintId])
+  @@index([organizationId, taskAssignmentId])
+  @@map("invoice_items")
+}
+
+model InvoiceAdjustment {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  invoiceId      String                @map("invoice_id") @db.Uuid
+  actorUserId    String                @map("actor_user_id") @db.Uuid
+  type           InvoiceAdjustmentType
+  amount         Decimal               @db.Decimal(12, 2)
+  reason         String                @db.VarChar(500)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice        Invoice               @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  actor          User                  @relation("InvoiceAdjustmentActor", fields: [organizationId, actorUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId, createdAt])
+  @@map("invoice_adjustments")
+}
+
+model PaymentRecord {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  invoiceId        String       @map("invoice_id") @db.Uuid
+  recordedByUserId String       @map("recorded_by_user_id") @db.Uuid
+  amount           Decimal      @db.Decimal(12, 2)
+  reference        String?      @db.VarChar(120)
+  paymentMethod    PaymentMethod @default(OTHER) @map("payment_method")
+  receiptNumber    String?      @map("receipt_number") @db.VarChar(40)
+  receivedAt       DateTime     @default(now()) @map("received_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice          Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  recordedBy       User         @relation("PaymentRecorder", fields: [organizationId, recordedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId, receivedAt])
+  @@unique([organizationId, receiptNumber])
+  @@map("payment_records")
+}
+
+model InvoiceEmailLog {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  invoiceId      String             @map("invoice_id") @db.Uuid
+  attempt        Int
+  status         InvoiceEmailStatus @default(PENDING)
+  recipient      String             @db.VarChar(320)
+  error          String?            @db.VarChar(500)
+  attemptedAt    DateTime           @default(now()) @map("attempted_at") @db.Timestamptz(3)
+  sentAt         DateTime?          @map("sent_at") @db.Timestamptz(3)
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice        Invoice            @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, invoiceId, attempt])
+  @@index([organizationId, invoiceId, status])
+  @@map("invoice_email_logs")
+}
+
+model InvoiceVerificationHistory {
+  id             String                   @id @default(uuid()) @db.Uuid
+  organizationId String                   @map("organization_id") @db.Uuid
+  invoiceId      String                   @map("invoice_id") @db.Uuid
+  actorUserId    String                   @map("actor_user_id") @db.Uuid
+  event          InvoiceVerificationEvent
+  fromStatus     InvoiceStatus?           @map("from_status")
+  toStatus       InvoiceStatus?           @map("to_status")
+  reason         String?                  @db.VarChar(500)
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice        Invoice                  @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  actor          User                     @relation(fields: [organizationId, actorUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId, createdAt])
+  @@index([organizationId, actorUserId, createdAt])
+  @@map("invoice_verification_history")
+}
+
+model InvoiceAttachment {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  invoiceId        String       @map("invoice_id") @db.Uuid
+  uploadedByUserId String       @map("uploaded_by_user_id") @db.Uuid
+  storageKey       String       @unique @map("storage_key") @db.VarChar(512)
+  originalName     String       @map("original_name") @db.VarChar(255)
+  contentType      String       @map("content_type") @db.VarChar(127)
+  sizeBytes        Int          @map("size_bytes")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice          Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  uploadedBy       User         @relation("InvoiceAttachmentUploader", fields: [organizationId, uploadedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId, createdAt])
+  @@map("invoice_attachments")
+}
+
+model BillingJobRun {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  periodStart    DateTime     @map("period_start") @db.Date
+  periodEnd      DateTime     @map("period_end") @db.Date
+  status         String       @default("RUNNING") @db.VarChar(16)
+  attempts       Int          @default(1)
+  lastError      String?      @map("last_error") @db.VarChar(500)
+  startedAt      DateTime     @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt    DateTime?    @map("completed_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, periodStart, periodEnd])
+  @@index([organizationId, status, startedAt])
+  @@map("billing_job_runs")
+}
+
+model TaskHistory {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  complaintId    String               @map("complaint_id") @db.Uuid
+  actorUserId    String               @map("actor_user_id") @db.Uuid
+  assignmentId   String?              @map("assignment_id") @db.Uuid
+  eventType      TaskHistoryEventType @default(STATUS_CHANGED) @map("event_type")
+  fromStatus     ComplaintStatus?     @map("from_status")
+  toStatus       ComplaintStatus      @map("to_status")
+  note           String?              @db.Text
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint      Complaint            @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Restrict)
+  actor          User                 @relation(fields: [organizationId, actorUserId], references: [organizationId, id], onDelete: Restrict)
+  assignment     TaskAssignment?      @relation(fields: [organizationId, assignmentId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, complaintId, createdAt])
+  @@index([organizationId, actorUserId, createdAt])
+  @@index([organizationId, assignmentId, createdAt])
+  @@map("task_histories")
+}
+
+model Violation {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  clientPropertyId    String                @map("client_property_id") @db.Uuid
+  reportedByUserId    String                @map("reported_by_user_id") @db.Uuid
+  category            ViolationCategoryCode
+  categoryId          String                @map("category_id") @db.Uuid
+  categorySnapshot    String                @map("category_snapshot") @db.VarChar(120)
+  title               String                @db.VarChar(180)
+  description         String                @db.Text
+  locationDescription String                @map("location_description") @db.VarChar(250)
+  occurredAt          DateTime              @map("occurred_at") @db.Timestamptz(3)
+  reporterRemarks     String?               @map("reporter_remarks") @db.VarChar(2000)
+  status              ViolationStatus       @default(REPORTED)
+  allowClientResponse Boolean               @default(false) @map("allow_client_response")
+  issuedAt            DateTime?             @map("issued_at") @db.Timestamptz(3)
+  dueAt               DateTime?             @map("due_at") @db.Timestamptz(3)
+  resolvedAt          DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  closedAt            DateTime?             @map("closed_at") @db.Timestamptz(3)
+  deletedAt           DateTime?             @map("deleted_at") @db.Timestamptz(3)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  clientProperty      ClientProperty        @relation(fields: [organizationId, clientPropertyId], references: [organizationId, id], onDelete: Restrict)
+  categoryConfig      ViolationCategory     @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  reportedBy          User                  @relation("ViolationReporter", fields: [organizationId, reportedByUserId], references: [organizationId, id], onDelete: Restrict)
+  attachments         ViolationAttachment[]
+  history             ViolationHistory[]
+  warnings            ViolationWarning[]
+  fines               ViolationFine[]
+  appeals             ViolationAppeal[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, clientPropertyId, createdAt])
+  @@index([organizationId, categoryId, createdAt])
+  @@index([organizationId, dueAt])
+  @@map("violations")
+}
+
+model ViolationCategory {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  code           String       @db.VarChar(80)
+  name           String       @db.VarChar(120)
+  description    String?      @db.VarChar(500)
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violations     Violation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive, name])
+  @@map("violation_categories")
+}
+
+model ViolationAttachment {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  violationId      String       @map("violation_id") @db.Uuid
+  uploadedByUserId String       @map("uploaded_by_user_id") @db.Uuid
+  storageKey       String       @unique @map("storage_key") @db.VarChar(512)
+  originalName     String       @map("original_name") @db.VarChar(255)
+  contentType      String       @map("content_type") @db.VarChar(127)
+  sizeBytes        Int          @map("size_bytes")
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violation        Violation    @relation(fields: [organizationId, violationId], references: [organizationId, id], onDelete: Cascade)
+  uploadedBy       User         @relation("ViolationAttachmentUploader", fields: [organizationId, uploadedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, violationId, createdAt])
+  @@map("violation_attachments")
+}
+
+model ViolationHistory {
+  id              String                    @id @default(uuid()) @db.Uuid
+  organizationId  String                    @map("organization_id") @db.Uuid
+  violationId     String                    @map("violation_id") @db.Uuid
+  actorUserId     String                    @map("actor_user_id") @db.Uuid
+  eventType       ViolationHistoryEventType @map("event_type")
+  fromStatus      ViolationStatus?          @map("from_status")
+  toStatus        ViolationStatus?          @map("to_status")
+  note            String?                   @db.VarChar(4000)
+  visibleToClient Boolean                   @default(false) @map("visible_to_client")
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violation       Violation                 @relation(fields: [organizationId, violationId], references: [organizationId, id], onDelete: Cascade)
+  actor           User                      @relation(fields: [organizationId, actorUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, violationId, createdAt])
+  @@index([organizationId, violationId, visibleToClient, createdAt])
+  @@map("violation_histories")
+}
+
+model ViolationWarning {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organizationId  String                  @map("organization_id") @db.Uuid
+  violationId     String                  @map("violation_id") @db.Uuid
+  issuedByUserId  String                  @map("issued_by_user_id") @db.Uuid
+  title           String                  @db.VarChar(180)
+  noticeText      String                  @map("notice_text") @db.Text
+  dueAt           DateTime?               @map("due_at") @db.Timestamptz(3)
+  status          ViolationWarningStatus  @default(ACTIVE)
+  acknowledgedAt  DateTime?               @map("acknowledged_at") @db.Timestamptz(3)
+  voidedAt        DateTime?               @map("voided_at") @db.Timestamptz(3)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violation       Violation               @relation(fields: [organizationId, violationId], references: [organizationId, id], onDelete: Cascade)
+  issuedBy        User                    @relation("ViolationWarningIssuer", fields: [organizationId, issuedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, violationId, createdAt])
+  @@index([organizationId, status, createdAt])
+  @@map("violation_warnings")
+}
+
+model ViolationFine {
+  id              String               @id @default(uuid()) @db.Uuid
+  organizationId  String               @map("organization_id") @db.Uuid
+  violationId     String               @map("violation_id") @db.Uuid
+  proposedByUserId String              @map("proposed_by_user_id") @db.Uuid
+  approvedByUserId String?             @map("approved_by_user_id") @db.Uuid
+  amount          Decimal              @db.Decimal(14, 2)
+  currency        String               @db.VarChar(12)
+  reason          String               @db.Text
+  status          ViolationFineStatus  @default(PENDING_APPROVAL)
+  dueAt           DateTime?            @map("due_at") @db.Timestamptz(3)
+  approvedAt      DateTime?            @map("approved_at") @db.Timestamptz(3)
+  rejectedAt      DateTime?            @map("rejected_at") @db.Timestamptz(3)
+  rejectionReason String?              @map("rejection_reason") @db.VarChar(2000)
+  voidedAt        DateTime?            @map("voided_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violation       Violation            @relation(fields: [organizationId, violationId], references: [organizationId, id], onDelete: Cascade)
+  proposedBy      User                 @relation("ViolationFineProposer", fields: [organizationId, proposedByUserId], references: [organizationId, id], onDelete: Restrict)
+  approvedBy      User?                @relation("ViolationFineApprover", fields: [organizationId, approvedByUserId], references: [organizationId, id], onDelete: Restrict)
+  invoice         Invoice?
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, violationId])
+  @@index([organizationId, status, createdAt])
+  @@map("violation_fines")
+}
+
+model ViolationAppeal {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @map("organization_id") @db.Uuid
+  violationId     String                @map("violation_id") @db.Uuid
+  submittedByUserId String              @map("submitted_by_user_id") @db.Uuid
+  reviewedByUserId String?              @map("reviewed_by_user_id") @db.Uuid
+  reason          String                @db.Text
+  status          ViolationAppealStatus @default(SUBMITTED)
+  reviewNote      String?               @map("review_note") @db.VarChar(4000)
+  submittedAt     DateTime              @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  decidedAt       DateTime?             @map("decided_at") @db.Timestamptz(3)
+  withdrawnAt     DateTime?             @map("withdrawn_at") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  violation       Violation             @relation(fields: [organizationId, violationId], references: [organizationId, id], onDelete: Cascade)
+  submittedBy     User                  @relation("ViolationAppealSubmitter", fields: [organizationId, submittedByUserId], references: [organizationId, id], onDelete: Restrict)
+  reviewedBy      User?                 @relation("ViolationAppealReviewer", fields: [organizationId, reviewedByUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, violationId, submittedAt])
+  @@index([organizationId, status, submittedAt])
+  @@map("violation_appeals")
+}
+
+model Notification {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  recipientUserId String           @map("recipient_user_id") @db.Uuid
+  type            NotificationType
+  title           String           @db.VarChar(160)
+  body            String           @db.VarChar(1000)
+  resourceType    String?          @map("resource_type") @db.VarChar(80)
+  resourceId      String?          @map("resource_id") @db.Uuid
+  readAt          DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  recipient       User             @relation(fields: [organizationId, recipientUserId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, recipientUserId, readAt, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("notifications")
+}
+
+model RefreshToken {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  tokenFamilyId  String       @map("token_family_id") @db.Uuid
+  tokenHash      String       @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime     @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, userId, expiresAt])
+  @@index([organizationId, expiresAt])
+  @@index([organizationId, tokenFamilyId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model OneTimeToken {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  tokenHash      String              @unique @map("token_hash") @db.Char(64)
+  purpose        OneTimeTokenPurpose
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(3)
+  consumedAt     DateTime?           @map("consumed_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User                @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, userId, purpose, expiresAt])
+  @@map("one_time_tokens")
+}
+
+model TenantDirectory {
+  organizationId String       @id @map("organization_id") @db.Uuid
+  slug           String       @unique @db.VarChar(80)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_directory")
+}
+
+model AuditLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  actorUserId    String?      @map("actor_user_id") @db.Uuid
+  action         String       @db.VarChar(80)
+  entityType     String       @map("entity_type") @db.VarChar(80)
+  entityId       String       @map("entity_id") @db.Uuid
+  changes        Json?
+  requestId      String?      @map("request_id") @db.VarChar(64)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actorUser      User?        @relation("AuditActor", fields: [organizationId, actorUserId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, entityType, entityId, createdAt])
+  @@index([organizationId, actorUserId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("audit_logs")
+}

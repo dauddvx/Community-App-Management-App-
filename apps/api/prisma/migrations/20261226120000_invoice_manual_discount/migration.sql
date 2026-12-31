@@ -1,0 +1,2 @@
+ALTER TABLE "invoices"
+ADD COLUMN "manual_discount" DECIMAL(12,2) NOT NULL DEFAULT 0;

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/api/uploads/
+apps/api/src/generated/prisma/
+.DS_Store
+logs/
+.cmp-runtime/

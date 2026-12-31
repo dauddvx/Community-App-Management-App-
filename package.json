@@ -1,0 +1,45 @@
+{
+  "name": "community-maintenance-portal",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.19",
+    "npm": ">=10"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "predev": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api",
+    "dev": "concurrently -k -n api,web \"npm:dev --workspace=@cmp/api\" \"npm:dev --workspace=@cmp/web\"",
+    "admin:bootstrap": "npm run admin:bootstrap --workspace=@cmp/api",
+    "demo:seed-users": "npm run demo:seed-users --workspace=@cmp/api",
+    "build": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run build --workspace=@cmp/api && npm run build --workspace=@cmp/web",
+    "typecheck": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run typecheck --workspace=@cmp/api && npm run typecheck --workspace=@cmp/web",
+    "mobile:sync": "npm run build --workspace=@cmp/contracts && npm run build --workspace=@cmp/web && cap sync",
+    "mobile:android": "CAPACITOR_ANDROID_STUDIO_PATH=\"${CAPACITOR_ANDROID_STUDIO_PATH:-$HOME/Applications/android-studio/bin/studio.sh}\" cap open android",
+    "mobile:ios": "cap open ios",
+    "mobile:apk": "npm run build --workspace=@cmp/contracts && npm run build --workspace=@cmp/web && npx cap copy android && ./android/gradlew -p android assembleDebug",
+    "db:generate": "npm run prisma:generate --workspace=@cmp/api",
+    "db:validate": "npm run prisma:validate --workspace=@cmp/api",
+    "db:migrate": "npm run prisma:migrate --workspace=@cmp/api",
+    "db:migrate:deploy": "npm run prisma:migrate:deploy --workspace=@cmp/api",
+    "db:migrate:status": "npm run prisma:migrate:status --workspace=@cmp/api",
+    "test:integration": "npm run test:integration --workspace=@cmp/api",
+    "pretest": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api",
+    "test": "npm run test --workspace=@cmp/api"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
+    "concurrently": "^9.1.2"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "mysql2": "3.27.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/ios": "^7.6.11"
+  }
+}
