@@ -25,6 +25,33 @@ describe("API foundation", () => {
     expect(Number.isNaN(Date.parse(response.body.timestamp))).toBe(false);
   });
 
+  it("allows the configured local web origin with credentialed requests", async () => {
+    const response = await request(app)
+      .get("/api/health")
+      .set("Origin", "http://localhost:5173");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("handles native preflight requests and rejects arbitrary origins", async () => {
+    const preflight = await request(app)
+      .options("/api/auth/login")
+      .set("Origin", "https://localhost")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "authorization,content-type");
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers["access-control-allow-origin"]).toBe("https://localhost");
+    expect(preflight.headers["access-control-allow-headers"]).toContain("Authorization");
+
+    const untrusted = await request(app)
+      .get("/api/health")
+      .set("Origin", "https://not-allowed.example");
+    expect(untrusted.status).toBe(200);
+    expect(untrusted.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
   it("returns a consistent not-found response", async () => {
     const response = await request(app).get("/api/does-not-exist");
 

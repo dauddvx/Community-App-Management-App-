@@ -285,6 +285,7 @@ function AuthenticatedRoutes({ user }: { user: CmpUser }) {
           element={
             <RoleRoute allowedRoles={["ADMIN", "MANAGER"]} user={user}>
               <EmployeeManagementPage
+                canInviteAdmins={user.isOriginalSuperAdmin}
                 canInviteManagers={user.role === "ADMIN" && user.permissions?.includes("EMPLOYEES:MANAGE") === true}
                 canManageInvitations={user.role === "ADMIN" && user.permissions?.includes("EMPLOYEES:CREATE") === true}
               />
@@ -299,6 +300,7 @@ function AuthenticatedRoutes({ user }: { user: CmpUser }) {
                 canEditProfile={user.permissions?.includes("EMPLOYEES:EDIT") === true}
                 canManageInvitations={user.role === "ADMIN" && user.permissions?.includes("EMPLOYEES:CREATE") === true}
                 canManagePermissions={user.role === "ADMIN" && user.permissions?.includes("ACCESS_CONTROL:MANAGE") === true}
+                canManageAdmins={user.isOriginalSuperAdmin}
                 canManageRoles={user.role === "ADMIN" && user.permissions?.includes("EMPLOYEES:MANAGE") === true}
                 canManageSessions={user.role === "ADMIN" && user.permissions?.includes("EMPLOYEES:MANAGE") === true}
                 canManageStatus={user.permissions?.includes("EMPLOYEES:EDIT") === true}

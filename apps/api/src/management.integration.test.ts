@@ -79,7 +79,7 @@ async function login(organizationSlug: string, email: string, password: string):
 async function activateEmployee(
   email: string,
   adminCookies: string[],
-  role?: "MANAGER" | "WORKER" | "FIELD_WORKER"
+  role?: "ADMIN" | "MANAGER" | "WORKER" | "FIELD_WORKER"
 ): Promise<string[]> {
   emailMocks.sendActionEmail.mockClear();
   const invitation = await request(app)
@@ -149,6 +149,16 @@ async function createFixture(): Promise<Omit<Fixture,
       where: { organizationId_code: { organizationId, code: RoleCode.CLIENT } }
     });
     if (!adminRole || !clientRole) throw new Error("Management fixture roles were not provisioned.");
+    const defaultAdminGrants = await transaction.rolePermission.findMany({
+      where: { organizationId, roleId: adminRole.id, granted: true },
+      select: { permission: { select: { module: true, action: true } } }
+    });
+    expect(defaultAdminGrants.map(({ permission }) => `${permission.module}:${permission.action}`).sort())
+      .toEqual(["DASHBOARD:VIEW"]);
+    await transaction.rolePermission.updateMany({
+      where: { organizationId, roleId: adminRole.id },
+      data: { granted: true }
+    });
     const property = await transaction.property.create({
       data: {
         organizationId,
@@ -1117,6 +1127,48 @@ describe.skipIf(!enabled)("employee, task, and violation management integration"
       .get("/api/admin/dashboard")
       .set("Cookie", superAdminCookies);
     expect(adminDashboard.status).toBe(200);
+
+    const adminRole = await withOrganizationTransaction(fixture.organizationId, async (transaction) => {
+      const role = await transaction.role.findUniqueOrThrow({
+        where: { organizationId_code: { organizationId: fixture.organizationId, code: RoleCode.ADMIN } },
+        select: { id: true }
+      });
+      await transaction.rolePermission.updateMany({
+        where: { organizationId: fixture.organizationId, roleId: role.id },
+        data: { granted: false }
+      });
+      const dashboardPermission = await transaction.permission.findUniqueOrThrow({
+        where: { module_action: { module: "DASHBOARD", action: "VIEW" } },
+        select: { id: true }
+      });
+      await transaction.rolePermission.update({
+        where: {
+          organizationId_roleId_permissionId: {
+            organizationId: fixture.organizationId,
+            roleId: role.id,
+            permissionId: dashboardPermission.id
+          }
+        },
+        data: { granted: true }
+      });
+      return role.id;
+    });
+    expect(adminRole).toBeTruthy();
+    const additionalAdminEmail = `additional-admin-${randomUUID().slice(0, 8)}@example.test`;
+    const additionalAdminCookies = await activateEmployee(
+      additionalAdminEmail,
+      superAdminCookies,
+      "ADMIN"
+    );
+    const additionalAdminPermissions = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", additionalAdminCookies);
+    expect(additionalAdminPermissions.status).toBe(200);
+    expect(additionalAdminPermissions.body.user.permissions).toEqual(["DASHBOARD:VIEW"]);
+    const additionalAdminAccessControl = await request(app)
+      .get("/api/admin/access-control")
+      .set("Cookie", additionalAdminCookies);
+    expect(additionalAdminAccessControl.status).toBe(403);
 
     const suspendSuperAdmin = await request(app)
       .patch(`/api/admin/users/${superAdminLogin.body.user.id}/status`)

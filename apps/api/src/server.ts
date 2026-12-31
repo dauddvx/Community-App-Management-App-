@@ -6,7 +6,7 @@ import { startBillingScheduler } from "./services/billing-scheduler.service.js";
 
 const billingScheduler = startBillingScheduler();
 
-const server = app.listen(env.PORT, () => {
+const server = app.listen(env.PORT, "0.0.0.0", () => {
   logger.info("CMP API listening", { port: env.PORT });
 });
 

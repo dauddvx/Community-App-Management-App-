@@ -42,9 +42,7 @@ export interface PermissionKey {
 }
 
 const defaultRoleGrants: Record<RoleCode, string[]> = {
-  [RoleCode.ADMIN]: permissionModules.flatMap((module) =>
-    permissionActions.map((action) => permissionKey(module, action))
-  ),
+  [RoleCode.ADMIN]: ["DASHBOARD:VIEW"],
   [RoleCode.MANAGER]: [
     "DASHBOARD:VIEW", "CLIENTS:VIEW", "EMPLOYEES:VIEW", "EMPLOYEES:EDIT",
     "COMPLAINTS:VIEW", "COMPLAINTS:CREATE", "COMPLAINTS:EDIT",
@@ -220,15 +218,29 @@ export async function getEmployeePermissionDetails(organizationId: string, emplo
         deletedAt: null,
         user: {
           deletedAt: null,
-          role: { code: { in: [RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
+          role: { code: { in: [RoleCode.ADMIN, RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
         }
       },
       select: {
         id: true,
-        user: { select: { id: true, displayName: true, email: true, role: { select: { code: true } } } }
+        user: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true,
+            isOriginalSuperAdmin: true,
+            role: { select: { code: true } }
+          }
+        }
       }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin's permissions cannot be changed.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !auth.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can manage Admin permissions.");
+    }
 
     const [permissions, overrides] = await Promise.all([
       transaction.permission.findMany({
@@ -430,13 +442,19 @@ export async function setEmployeePermissionOverride(
         deletedAt: null,
         user: {
           deletedAt: null,
-          role: { code: { in: [RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
+          role: { code: { in: [RoleCode.ADMIN, RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
         }
       },
       select: {
         id: true,
         userId: true,
-        user: { select: { displayName: true, role: { select: { code: true } } } }
+        user: {
+          select: {
+            displayName: true,
+            isOriginalSuperAdmin: true,
+            role: { select: { code: true } }
+          }
+        }
       }
     });
     const permissionRow = await transaction.permission.findUnique({
@@ -445,6 +463,12 @@ export async function setEmployeePermissionOverride(
     });
     if (!employee || !permissionRow) {
       throw new ApiError(404, "EMPLOYEE_OR_PERMISSION_NOT_FOUND", "The employee or permission was not found.");
+    }
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin's permissions cannot be changed.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !auth.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can manage Admin permissions.");
     }
     if (permission.module === "ACCESS_CONTROL" && permission.action === "MANAGE" && granted) {
       throw new ApiError(403, "ACCESS_CONTROL_ROLE_PROTECTED", "Access control management is reserved for Admins.");
@@ -523,12 +547,27 @@ export async function clearEmployeePermissionOverride(
         deletedAt: null,
         user: {
           deletedAt: null,
-          role: { code: { in: [RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
+          role: { code: { in: [RoleCode.ADMIN, RoleCode.MANAGER, RoleCode.WORKER, RoleCode.FIELD_WORKER] } }
         }
       },
-      select: { id: true, userId: true }
+      select: {
+        id: true,
+        userId: true,
+        user: {
+          select: {
+            isOriginalSuperAdmin: true,
+            role: { select: { code: true } }
+          }
+        }
+      }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin's permissions cannot be changed.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !auth.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can manage Admin permissions.");
+    }
     const override = await transaction.userPermissionOverride.findUnique({
       where: {
         organizationId_userId_permissionId: { organizationId, userId: employee.userId, permissionId }

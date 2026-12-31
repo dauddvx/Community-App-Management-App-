@@ -18,7 +18,7 @@ import type { CmpRole } from "../../services/cmp-api.js";
 import { dateTime, ErrorNotice, PageHeading } from "../../components/feature-page.js";
 
 type EmployeeStatus = "ACTIVE" | "INVITED" | "INVITATION_REVOKED" | "SUSPENDED";
-type EmployeeRole = "MANAGER" | "WORKER" | "FIELD_WORKER";
+type EmployeeRole = "ADMIN" | "MANAGER" | "WORKER" | "FIELD_WORKER";
 
 interface Employee {
   id: string;
@@ -33,6 +33,7 @@ interface Employee {
     displayName: string;
     phone: string | null;
     status: EmployeeStatus;
+    isOriginalSuperAdmin: boolean;
     role: { code: CmpRole };
   };
   _count?: { taskAssignments: number };
@@ -77,10 +78,12 @@ function label(value: string): string {
 
 export function EmployeeManagementPage({
   canManageInvitations = false,
-  canInviteManagers = false
+  canInviteManagers = false,
+  canInviteAdmins = false
 }: {
   canManageInvitations?: boolean;
   canInviteManagers?: boolean;
+  canInviteAdmins?: boolean;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -99,7 +102,7 @@ export function EmployeeManagementPage({
   });
   const inviteMutation = useMutation({
     mutationFn: (input: {
-      role: "MANAGER" | "WORKER" | "FIELD_WORKER";
+      role: EmployeeRole;
       displayName: string;
       email: string;
       phone?: string;
@@ -119,9 +122,13 @@ export function EmployeeManagementPage({
     const form = new FormData(event.currentTarget);
     const submittedRole = String(form.get("role") ?? "");
     inviteMutation.mutate({
-      role: submittedRole === "MANAGER" || submittedRole === "FIELD_WORKER"
-        ? submittedRole
-        : "WORKER",
+      role: submittedRole === "ADMIN" && canInviteAdmins
+        ? "ADMIN"
+        : submittedRole === "MANAGER" && canInviteManagers
+          ? "MANAGER"
+          : submittedRole === "FIELD_WORKER"
+            ? "FIELD_WORKER"
+            : "WORKER",
       displayName: String(form.get("displayName") ?? ""),
       email: String(form.get("email") ?? ""),
       phone: String(form.get("phone") ?? "") || undefined,
@@ -156,6 +163,7 @@ export function EmployeeManagementPage({
                   <label>
                     Role
                     <select className="cmp-form-control" defaultValue="WORKER" name="role">
+                      {canInviteAdmins ? <option value="ADMIN">Admin</option> : null}
                       {canInviteManagers ? <option value="MANAGER">Manager</option> : null}
                       <option value="WORKER">Worker</option>
                       <option value="FIELD_WORKER">Field worker</option>
@@ -275,7 +283,8 @@ export function EmployeeDetailPage({
   canManageStatus = false,
   canManageInvitations = false,
   canManagePermissions = false,
-  canManageSessions = false
+  canManageSessions = false,
+  canManageAdmins = false
 }: {
   canManageRoles?: boolean;
   canEditProfile?: boolean;
@@ -283,6 +292,7 @@ export function EmployeeDetailPage({
   canManageInvitations?: boolean;
   canManagePermissions?: boolean;
   canManageSessions?: boolean;
+  canManageAdmins?: boolean;
 }) {
   const { employeeId = "" } = useParams();
   const queryClient = useQueryClient();
@@ -349,12 +359,14 @@ export function EmployeeDetailPage({
     (assignment) => assignment.endedAt === null && ["ASSIGNED", "ACCEPTED", "IN_PROGRESS"].includes(assignment.status)
   );
   const completedAssignments = employee.taskAssignments.filter((assignment) => assignment.status === "COMPLETED");
+  const canManageThisAdmin = !employee.user.isOriginalSuperAdmin &&
+    (employee.user.role.code !== "ADMIN" || canManageAdmins);
 
   return (
     <>
       <div className="cmp-detail-back-row"><Link className="cmp-back-link" to="/employees">← Back to employees</Link><Badge variant={statusVariant(employee.user.status)}>{label(employee.user.status)}</Badge></div>
       <PageHeading
-        action={canManagePermissions ? <Link className="cmp-access-profile-link" to={`/access-control?employeeId=${employee.id}`}>Manage permissions</Link> : undefined}
+        action={canManagePermissions && canManageThisAdmin ? <Link className="cmp-access-profile-link" to={`/access-control?employeeId=${employee.id}`}>Manage permissions</Link> : undefined}
         description={`${employee.employeeNumber} · ${employee.user.email}`}
         eyebrow={label(employee.user.role.code).toUpperCase()}
         title={employee.user.displayName}
@@ -369,15 +381,15 @@ export function EmployeeDetailPage({
           <CardHeader><div><CardTitle>Employee profile</CardTitle><CardDescription>Update the team directory details.</CardDescription></div></CardHeader>
           <CardContent>
             <form className="cmp-feature-form" onSubmit={updateProfile}>
-              <label>Full name<input className="cmp-form-control" defaultValue={employee.user.displayName} disabled={!canEditProfile} maxLength={160} name="displayName" required /></label>
-              <label>Phone<input className="cmp-form-control" defaultValue={employee.user.phone ?? ""} disabled={!canEditProfile} maxLength={32} name="phone" type="tel" /></label>
-              <label>Job title<input className="cmp-form-control" defaultValue={employee.jobTitle ?? ""} disabled={!canEditProfile} maxLength={100} name="jobTitle" /></label>
-              <label>Department<input className="cmp-form-control" defaultValue={employee.department ?? ""} disabled={!canEditProfile} maxLength={100} name="department" /></label>
-              {canEditProfile ? <Button disabled={profileMutation.isPending} type="submit">{profileMutation.isPending ? "Saving..." : "Save profile"}</Button> : null}
+              <label>Full name<input className="cmp-form-control" defaultValue={employee.user.displayName} disabled={!canEditProfile || !canManageThisAdmin} maxLength={160} name="displayName" required /></label>
+              <label>Phone<input className="cmp-form-control" defaultValue={employee.user.phone ?? ""} disabled={!canEditProfile || !canManageThisAdmin} maxLength={32} name="phone" type="tel" /></label>
+              <label>Job title<input className="cmp-form-control" defaultValue={employee.jobTitle ?? ""} disabled={!canEditProfile || !canManageThisAdmin} maxLength={100} name="jobTitle" /></label>
+              <label>Department<input className="cmp-form-control" defaultValue={employee.department ?? ""} disabled={!canEditProfile || !canManageThisAdmin} maxLength={100} name="department" /></label>
+              {canEditProfile && canManageThisAdmin ? <Button disabled={profileMutation.isPending} type="submit">{profileMutation.isPending ? "Saving..." : "Save profile"}</Button> : null}
             </form>
           </CardContent>
         </Card>
-        {canManageRoles
+        {canManageRoles && canManageThisAdmin
           ? <Card>
               <CardHeader><div><CardTitle>Employee role</CardTitle><CardDescription>Role changes apply immediately and revoke existing sessions.</CardDescription></div></CardHeader>
               <CardContent>
@@ -388,10 +400,12 @@ export function EmployeeDetailPage({
                     const form = new FormData(event.currentTarget);
                     const roleValue = form.get("role");
                     if (
+                      roleValue !== "ADMIN" &&
                       roleValue !== "MANAGER" &&
                       roleValue !== "WORKER" &&
                       roleValue !== "FIELD_WORKER"
                     ) return;
+                    if (roleValue === "ADMIN" && !canManageAdmins) return;
                     if (window.confirm(`Change ${employee.user.displayName}'s role to ${label(roleValue)}?`)) {
                       roleMutation.mutate(roleValue);
                     }
@@ -400,6 +414,7 @@ export function EmployeeDetailPage({
                   <label>
                     Role
                     <select className="cmp-form-control" defaultValue={employee.user.role.code} name="role">
+                      {canManageAdmins ? <option value="ADMIN">Admin</option> : null}
                       <option value="MANAGER">Manager</option>
                       <option value="WORKER">Worker</option>
                       <option value="FIELD_WORKER">Field worker</option>
@@ -425,7 +440,7 @@ export function EmployeeDetailPage({
                     : "This employee's access is suspended."}
             </p>
             {employee.user.status === "INVITED" || employee.user.status === "INVITATION_REVOKED"
-              ? canManageInvitations
+              ? canManageInvitations && canManageThisAdmin
                 ? <div className="cmp-action-stack">
                   <Button disabled={activationMutation.isPending} onClick={() => activationMutation.mutate()} variant="outline">
                     {activationMutation.isPending ? "Sending..." : employee.user.status === "INVITED" ? "Resend invitation" : "Send a new invitation"}
@@ -445,7 +460,7 @@ export function EmployeeDetailPage({
                     : null}
                 </div>
                 : null
-              : canManageStatus ? <Button
+              : canManageStatus && canManageThisAdmin ? <Button
                   disabled={statusMutation.isPending}
                   onClick={() => {
                     const nextStatus = employee.user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
@@ -458,7 +473,7 @@ export function EmployeeDetailPage({
                 >
                   {employee.user.status === "ACTIVE" ? "Deactivate employee" : "Activate employee"}
                 </Button> : null}
-            {canManageSessions && employee.user.status === "ACTIVE"
+            {canManageSessions && canManageThisAdmin && employee.user.status === "ACTIVE"
               ? <Button
                   disabled={sessionsMutation.isPending}
                   onClick={() => {

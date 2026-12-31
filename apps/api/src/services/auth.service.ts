@@ -7,7 +7,7 @@ import {
   UserStatus
 } from "../generated/prisma/client.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import { env } from "../config/env.js";
+import { getPrimaryWebOrigin } from "../config/origins.js";
 import { prisma, withOrganizationTransaction } from "../config/prisma.js";
 import { ensureEmailConfigured, sendActionEmail } from "./email.service.js";
 import { ApiError } from "../utils/api-error.js";
@@ -81,13 +81,13 @@ function invalidActionToken(): ApiError {
 }
 
 function actionUrl(path: "/activate" | "/reset-password", organizationSlug: string, token: string): string {
-  const url = new URL(path, env.WEB_ORIGIN);
+  const url = new URL(path, getPrimaryWebOrigin());
   url.hash = new URLSearchParams({ organizationSlug, token }).toString();
   return url.toString();
 }
 
 function emailChangeUrl(organizationSlug: string, token: string): string {
-  const url = new URL("/verify-email-change", env.WEB_ORIGIN);
+  const url = new URL("/verify-email-change", getPrimaryWebOrigin());
   url.hash = new URLSearchParams({ organizationSlug, token }).toString();
   return url.toString();
 }

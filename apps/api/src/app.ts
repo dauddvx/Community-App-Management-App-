@@ -25,7 +25,10 @@ app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({
   origin: (origin, callback) => callback(null, isTrustedAppOrigin(origin) ? origin : false),
-  credentials: true
+  credentials: true,
+  methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Accept", "Authorization", "Content-Type", "X-Request-Id"],
+  optionsSuccessStatus: 204
 }));
 app.use(requestIdMiddleware);
 app.use(requestLoggerMiddleware);

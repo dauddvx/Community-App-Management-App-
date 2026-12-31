@@ -77,11 +77,11 @@ router.get("/clients", validateRequest(adminClientListSchema), async (request, r
 });
 
 router.get("/employees", validateRequest(employeeListSchema), async (request, response) => {
-  const { organizationId } = getAuthContext(request);
+  const actor = getAuthContext(request);
   const validated = response.locals.validatedRequest as {
     query: Parameters<typeof listEmployees>[1];
   };
-  response.json({ data: await listEmployees(organizationId, validated.query) });
+  response.json({ data: await listEmployees(actor.organizationId, validated.query, actor) });
 });
 
 router.post(
@@ -90,20 +90,20 @@ router.post(
   requireSameOrigin,
   validateRequest(createEmployeeSchema),
   async (request, response) => {
-    const { organizationId, userId } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as {
       body: Parameters<typeof createEmployee>[2];
     };
     response.status(201).json({
-      data: await createEmployee(organizationId, userId, validated.body)
+      data: await createEmployee(actor.organizationId, actor, validated.body)
     });
   }
 );
 
 router.get("/employees/:employeeId", validateRequest(employeeIdSchema), async (request, response) => {
-  const { organizationId } = getAuthContext(request);
+  const actor = getAuthContext(request);
   const validated = response.locals.validatedRequest as { params: { employeeId: string } };
-  response.json({ data: await getEmployee(organizationId, validated.params.employeeId) });
+  response.json({ data: await getEmployee(actor.organizationId, validated.params.employeeId, actor) });
 });
 
 router.patch(
@@ -111,16 +111,15 @@ router.patch(
   requireSameOrigin,
   validateRequest(updateEmployeeProfileSchema),
   async (request, response) => {
-    const { organizationId, userId, role } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as {
       params: { employeeId: string };
-      body: Parameters<typeof updateEmployeeProfile>[4];
+      body: Parameters<typeof updateEmployeeProfile>[3];
     };
     response.json({
       data: await updateEmployeeProfile(
-        organizationId,
-        userId,
-        role,
+        actor.organizationId,
+        actor,
         validated.params.employeeId,
         validated.body
       )
@@ -134,15 +133,15 @@ router.patch(
   requireSameOrigin,
   validateRequest(updateEmployeeRoleSchema),
   async (request, response) => {
-    const { organizationId, userId } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as {
       params: { employeeId: string };
       body: Parameters<typeof updateEmployeeRole>[3];
     };
     response.json({
       data: await updateEmployeeRole(
-        organizationId,
-        userId,
+        actor.organizationId,
+        actor,
         validated.params.employeeId,
         validated.body
       )
@@ -155,16 +154,15 @@ router.patch(
   requireSameOrigin,
   validateRequest(updateEmployeeStatusSchema),
   async (request, response) => {
-    const { organizationId, userId, role } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as {
       params: { employeeId: string };
       body: { status: "ACTIVE" | "SUSPENDED" };
     };
     response.json({
       data: await setEmployeeStatus(
-        organizationId,
-        userId,
-        role,
+        actor.organizationId,
+        actor,
         validated.params.employeeId,
         validated.body.status
       )
@@ -178,10 +176,10 @@ router.delete(
   requireSameOrigin,
   validateRequest(employeeIdSchema),
   async (request, response) => {
-    const { organizationId, userId } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as { params: { employeeId: string } };
     response.json({
-      data: await revokeEmployeeSessions(organizationId, userId, validated.params.employeeId)
+      data: await revokeEmployeeSessions(actor.organizationId, actor, validated.params.employeeId)
     });
   }
 );
@@ -192,9 +190,9 @@ router.post(
   requireSameOrigin,
   validateRequest(employeeIdSchema),
   async (request, response) => {
-    const { organizationId, userId, role } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as { params: { employeeId: string } };
-    await resendEmployeeActivation(organizationId, userId, role, validated.params.employeeId);
+    await resendEmployeeActivation(actor.organizationId, actor, validated.params.employeeId);
     response.status(202).json({ message: "If the employee is eligible, an activation email will be sent." });
   }
 );
@@ -205,10 +203,10 @@ router.delete(
   requireSameOrigin,
   validateRequest(employeeIdSchema),
   async (request, response) => {
-    const { organizationId, userId } = getAuthContext(request);
+    const actor = getAuthContext(request);
     const validated = response.locals.validatedRequest as { params: { employeeId: string } };
     response.json({
-      data: await revokeEmployeeInvitation(organizationId, userId, validated.params.employeeId)
+      data: await revokeEmployeeInvitation(actor.organizationId, actor, validated.params.employeeId)
     });
   }
 );

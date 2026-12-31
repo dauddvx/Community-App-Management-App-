@@ -8,6 +8,7 @@ import {
 import { withOrganizationTransaction } from "../config/prisma.js";
 import { ApiError } from "../utils/api-error.js";
 import { createOpaqueToken } from "../utils/auth-token.js";
+import type { AuthContext } from "../types/auth.js";
 import { ensureEmailConfigured } from "./email.service.js";
 import { resendActivation } from "./auth.service.js";
 import type {
@@ -17,7 +18,14 @@ import type {
   UpdateEmployeeProfileInput
 } from "../validators/management.validator.js";
 
-const organizationTeamRoles: RoleCode[] = [
+const employeeRoles: RoleCode[] = [
+  RoleCode.ADMIN,
+  RoleCode.MANAGER,
+  RoleCode.WORKER,
+  RoleCode.FIELD_WORKER
+];
+
+const teamRoles: RoleCode[] = [
   RoleCode.MANAGER,
   RoleCode.WORKER,
   RoleCode.FIELD_WORKER
@@ -37,19 +45,25 @@ const employeeSelect = {
       displayName: true,
       phone: true,
       status: true,
+      isOriginalSuperAdmin: true,
       role: { select: { code: true } }
     }
   }
 } as const;
 
-export async function listEmployees(organizationId: string, query: EmployeeListQuery) {
+export async function listEmployees(
+  organizationId: string,
+  query: EmployeeListQuery,
+  actor: AuthContext
+) {
   const search = query.search?.trim();
+  const visibleRoles = actor.role === RoleCode.ADMIN ? employeeRoles : teamRoles;
   const where = {
     organizationId,
     deletedAt: null,
     user: {
       deletedAt: null,
-      role: { is: { code: { in: organizationTeamRoles } } },
+      role: { is: { code: { in: visibleRoles } } },
       ...(query.status ? { status: query.status } : {}),
       ...(search
         ? {
@@ -94,14 +108,15 @@ export async function listEmployees(organizationId: string, query: EmployeeListQ
   });
 }
 
-export async function getEmployee(organizationId: string, employeeId: string) {
+export async function getEmployee(organizationId: string, employeeId: string, actor: AuthContext) {
+  const visibleRoles = actor.role === RoleCode.ADMIN ? employeeRoles : teamRoles;
   const employee = await withOrganizationTransaction(organizationId, (transaction) =>
     transaction.employeeProfile.findFirst({
       where: {
         id: employeeId,
         organizationId,
         deletedAt: null,
-        user: { deletedAt: null, role: { is: { code: { in: organizationTeamRoles } } } }
+        user: { deletedAt: null, role: { is: { code: { in: visibleRoles } } } }
       },
       select: {
         ...employeeSelect,
@@ -151,9 +166,12 @@ export async function getEmployee(organizationId: string, employeeId: string) {
 
 export async function createEmployee(
   organizationId: string,
-  actorUserId: string,
+  actor: AuthContext,
   input: CreateEmployeeInput
 ) {
+  if (actor.role !== RoleCode.ADMIN || (input.role === RoleCode.ADMIN && !actor.isOriginalSuperAdmin)) {
+    throw new ApiError(403, "EMPLOYEE_INVITATION_FORBIDDEN", "You are not authorized to invite this account type.");
+  }
   ensureEmailConfigured();
   const passwordHash = await bcrypt.hash(createOpaqueToken(), 12);
   const employee = await withOrganizationTransaction(organizationId, async (transaction) => {
@@ -201,7 +219,7 @@ export async function createEmployee(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_INVITED",
         entityType: "EMPLOYEE",
         entityId: profile.id,
@@ -225,8 +243,7 @@ export async function createEmployee(
 
 export async function resendEmployeeActivation(
   organizationId: string,
-  actorUserId: string,
-  actorRole: RoleCode,
+  actor: AuthContext,
   employeeId: string
 ) {
   const activation = await withOrganizationTransaction(organizationId, async (transaction) => {
@@ -238,7 +255,7 @@ export async function resendEmployeeActivation(
         user: {
           status: { in: [UserStatus.INVITED, UserStatus.INVITATION_REVOKED] },
           deletedAt: null,
-          role: { is: { code: { in: organizationTeamRoles } } }
+          role: { is: { code: { in: actor.isOriginalSuperAdmin ? employeeRoles : teamRoles } } }
         }
       },
       select: { id: true, user: { select: { id: true, email: true, status: true, role: { select: { code: true } } } } }
@@ -246,7 +263,10 @@ export async function resendEmployeeActivation(
     if (!employee) {
       throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "An employee with a pending activation was not found.");
     }
-    if (actorRole === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
+    if (employee.user.role.code === RoleCode.ADMIN && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can manage Admin invitations.");
+    }
+    if (actor.role === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
       throw new ApiError(403, "FORBIDDEN", "Managers cannot resend another manager's activation.");
     }
     const organization = await transaction.organization.findFirst({
@@ -263,7 +283,7 @@ export async function resendEmployeeActivation(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_INVITATION_RESENT",
         entityType: "EMPLOYEE",
         entityId: employee.id,
@@ -277,7 +297,7 @@ export async function resendEmployeeActivation(
 
 export async function revokeEmployeeInvitation(
   organizationId: string,
-  actorUserId: string,
+  actor: AuthContext,
   employeeId: string
 ) {
   return withOrganizationTransaction(organizationId, async (transaction) => {
@@ -289,7 +309,7 @@ export async function revokeEmployeeInvitation(
         user: {
           status: UserStatus.INVITED,
           deletedAt: null,
-          role: { is: { code: { in: organizationTeamRoles } } }
+          role: { is: { code: { in: actor.isOriginalSuperAdmin ? employeeRoles : teamRoles } } }
         }
       },
       select: {
@@ -300,6 +320,9 @@ export async function revokeEmployeeInvitation(
     });
     if (!employee) {
       throw new ApiError(409, "EMPLOYEE_INVITATION_NOT_PENDING", "Only a pending employee invitation can be revoked.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can manage Admin invitations.");
     }
     const now = new Date();
     await transaction.oneTimeToken.updateMany({
@@ -318,7 +341,7 @@ export async function revokeEmployeeInvitation(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_INVITATION_REVOKED",
         entityType: "EMPLOYEE",
         entityId: employee.id,
@@ -331,7 +354,7 @@ export async function revokeEmployeeInvitation(
 
 export async function updateEmployeeRole(
   organizationId: string,
-  actorUserId: string,
+  actor: AuthContext,
   employeeId: string,
   input: UpdateEmployeeRoleInput
 ) {
@@ -346,17 +369,29 @@ export async function updateEmployeeRole(
         deletedAt: null,
         user: {
           deletedAt: null,
-          role: { is: { code: { in: organizationTeamRoles } } }
+          role: { is: { code: { in: actor.isOriginalSuperAdmin ? employeeRoles : teamRoles } } }
         }
       },
       select: {
         id: true,
         userId: true,
-        user: { select: { roleId: true, role: { select: { code: true } } } }
+        user: {
+          select: {
+            isOriginalSuperAdmin: true,
+            roleId: true,
+            role: { select: { code: true } }
+          }
+        }
       }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
-    if (employee.userId === actorUserId) {
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin's role cannot be changed.");
+    }
+    if ((employee.user.role.code === RoleCode.ADMIN || input.role === RoleCode.ADMIN) && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ROLE_PROTECTED", "Only the original Super Admin can assign or change Admin roles.");
+    }
+    if (employee.userId === actor.userId) {
       throw new ApiError(409, "SELF_ROLE_CHANGE_NOT_ALLOWED", "You cannot change your own role.");
     }
     if (employee.user.role.code === input.role) {
@@ -381,7 +416,7 @@ export async function updateEmployeeRole(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_ROLE_CHANGED",
         entityType: "EMPLOYEE",
         entityId: employee.id,
@@ -389,34 +424,47 @@ export async function updateEmployeeRole(
       }
     });
   });
-  return getEmployee(organizationId, employeeId);
+  return getEmployee(organizationId, employeeId, actor);
 }
 
 export async function updateEmployeeProfile(
   organizationId: string,
-  actorUserId: string,
-  actorRole: RoleCode,
+  actor: AuthContext,
   employeeId: string,
   input: UpdateEmployeeProfileInput
 ) {
+  const visibleRoles = actor.role === RoleCode.ADMIN ? employeeRoles : teamRoles;
   return withOrganizationTransaction(organizationId, async (transaction) => {
     const employee = await transaction.employeeProfile.findFirst({
       where: {
         id: employeeId,
         organizationId,
         deletedAt: null,
-        user: { deletedAt: null, role: { is: { code: { in: organizationTeamRoles } } } }
+        user: { deletedAt: null, role: { is: { code: { in: visibleRoles } } } }
       },
       select: {
         id: true,
         jobTitle: true,
         department: true,
         userId: true,
-        user: { select: { displayName: true, phone: true, role: { select: { code: true } } } }
+        user: {
+          select: {
+            displayName: true,
+            phone: true,
+            isOriginalSuperAdmin: true,
+            role: { select: { code: true } }
+          }
+        }
       }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
-    if (actorRole === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin's profile is protected.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can edit Admin profiles.");
+    }
+    if (actor.role === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
       throw new ApiError(403, "FORBIDDEN", "Managers cannot update another manager's profile.");
     }
 
@@ -446,7 +494,7 @@ export async function updateEmployeeProfile(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_PROFILE_UPDATED",
         entityType: "EMPLOYEE",
         entityId: employee.id,
@@ -467,34 +515,60 @@ export async function updateEmployeeProfile(
 
 export async function setEmployeeStatus(
   organizationId: string,
-  actorUserId: string,
-  actorRole: RoleCode,
+  actor: AuthContext,
   employeeId: string,
   status: "ACTIVE" | "SUSPENDED"
 ) {
+  const visibleRoles = actor.role === RoleCode.ADMIN ? employeeRoles : teamRoles;
   return withOrganizationTransaction(organizationId, async (transaction) => {
     const employee = await transaction.employeeProfile.findFirst({
       where: {
         id: employeeId,
         organizationId,
         deletedAt: null,
-        user: { deletedAt: null, role: { is: { code: { in: organizationTeamRoles } } } }
+        user: { deletedAt: null, role: { is: { code: { in: visibleRoles } } } }
       },
       select: {
         id: true,
         isActive: true,
         userId: true,
-        user: { select: { email: true, status: true, role: { select: { code: true } } } }
+        user: {
+          select: {
+            email: true,
+            status: true,
+            isOriginalSuperAdmin: true,
+            role: { select: { code: true } }
+          }
+        }
       }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
-    if (actorRole === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
+    if (employee.user.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ORIGINAL_SUPER_ADMIN_PROTECTED", "The original Super Admin cannot be suspended or deactivated.");
+    }
+    if (employee.user.role.code === RoleCode.ADMIN && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can change Admin account status.");
+    }
+    if (actor.role === RoleCode.MANAGER && employee.user.role.code === RoleCode.MANAGER) {
       throw new ApiError(403, "FORBIDDEN", "Managers cannot change another manager's account status.");
     }
     if (employee.user.status === UserStatus.INVITED) {
       throw new ApiError(409, "EMPLOYEE_INVITATION_PENDING", "The employee must activate their account before changing its status.");
     }
     if (status === "SUSPENDED" && employee.user.status !== UserStatus.SUSPENDED) {
+      if (employee.user.role.code === RoleCode.ADMIN) {
+        const activeAdmins = await transaction.user.count({
+          where: {
+            organizationId,
+            status: UserStatus.ACTIVE,
+            deletedAt: null,
+            role: { code: RoleCode.ADMIN }
+          }
+        });
+        if (activeAdmins <= 1) {
+          throw new ApiError(409, "LAST_ACTIVE_ADMIN", "The organization must retain an active administrator.");
+        }
+      }
       const activeAssignments = await transaction.taskAssignment.count({
         where: {
           organizationId,
@@ -532,7 +606,7 @@ export async function setEmployeeStatus(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: status === "ACTIVE" ? "EMPLOYEE_ACTIVATED" : "EMPLOYEE_DEACTIVATED",
         entityType: "EMPLOYEE",
         entityId: employee.id,
@@ -545,7 +619,7 @@ export async function setEmployeeStatus(
 
 export async function revokeEmployeeSessions(
   organizationId: string,
-  actorUserId: string,
+  actor: AuthContext,
   employeeId: string
 ) {
   return withOrganizationTransaction(organizationId, async (transaction) => {
@@ -556,16 +630,20 @@ export async function revokeEmployeeSessions(
         deletedAt: null,
         user: {
           deletedAt: null,
-          role: { code: { in: organizationTeamRoles } }
+          isOriginalSuperAdmin: false,
+          role: { code: { in: actor.isOriginalSuperAdmin ? employeeRoles : teamRoles } }
         }
       },
       select: {
         id: true,
         userId: true,
-        user: { select: { displayName: true } }
+        user: { select: { displayName: true, role: { select: { code: true } } } }
       }
     });
     if (!employee) throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "The team member was not found.");
+    if (employee.user.role.code === RoleCode.ADMIN && !actor.isOriginalSuperAdmin) {
+      throw new ApiError(403, "ADMIN_ACCOUNT_PROTECTED", "Only the original Super Admin can revoke Admin sessions.");
+    }
     const now = new Date();
     await transaction.user.update({
       where: { id: employee.userId },
@@ -578,7 +656,7 @@ export async function revokeEmployeeSessions(
     await transaction.auditLog.create({
       data: {
         organizationId,
-        actorUserId,
+        actorUserId: actor.userId,
         action: "EMPLOYEE_SESSIONS_REVOKED",
         entityType: "EMPLOYEE",
         entityId: employee.id,

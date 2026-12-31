@@ -45,7 +45,13 @@ interface Overview {
 
 interface EmployeeRow {
   id: string;
-  user: { id: string; displayName: string; email: string; role: { code: CmpRole } };
+  user: {
+    id: string;
+    displayName: string;
+    email: string;
+    isOriginalSuperAdmin: boolean;
+    role: { code: CmpRole };
+  };
 }
 
 interface EmployeePermissions {
@@ -114,7 +120,10 @@ export function AccessControlPage({ user }: { user: CmpUser }) {
   const employeeQuery = useQuery({
     queryKey: ["admin-employees", "access-control"],
     queryFn: () => apiGet<{ data: { employees: EmployeeRow[] } }>("/admin/employees?page=1&pageSize=100")
-      .then((result) => result.data.employees)
+      .then((result) => result.data.employees.filter((employee) =>
+        !employee.user.isOriginalSuperAdmin &&
+        (user.isOriginalSuperAdmin || employee.user.role.code !== "ADMIN")
+      ))
   });
   const employeePermissionsQuery = useQuery({
     queryKey: ["employee-permissions", employeeId],

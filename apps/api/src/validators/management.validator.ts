@@ -33,7 +33,7 @@ export const createEmployeeSchema = z.object({
   params: emptyObject,
   query: emptyObject,
   body: z.object({
-    role: z.enum(["MANAGER", "WORKER", "FIELD_WORKER"]).default("WORKER"),
+    role: z.enum(["ADMIN", "MANAGER", "WORKER", "FIELD_WORKER"]).default("WORKER"),
     email,
     displayName: z.string().trim().min(1).max(160),
     phone: optionalText(32),
@@ -57,7 +57,7 @@ export const updateEmployeeRoleSchema = z.object({
   params: employeeIdParams,
   query: emptyObject,
   body: z.object({
-    role: z.enum(["MANAGER", "WORKER", "FIELD_WORKER"])
+    role: z.enum(["ADMIN", "MANAGER", "WORKER", "FIELD_WORKER"])
   })
 });
 

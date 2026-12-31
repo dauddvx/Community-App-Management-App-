@@ -2,6 +2,8 @@
 
 CMP is a TypeScript npm-workspace monorepo with a React/Vite web client, Express API, shared Zod contracts, and Prisma/PostgreSQL foundation. Local development uses a locally installed PostgreSQL service; Docker and other containers are not used.
 
+For Neon, Render, production environment variables, web/API origins, and Android build instructions, see [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md).
+
 ## Requirements
 
 - Node.js 20.19 or later
@@ -69,17 +71,17 @@ The web development server proxies `/api` requests to the API. Readiness reports
 Public registration creates client accounts only and assigns them to the centrally configured Sargodha Enclave organization. To establish its original Super Admin, enter your own values in the private `apps/api/.env` file (never commit them):
 
 ```env
-ADMIN_NAME=
-ADMIN_USERNAME=
-ADMIN_EMAIL=
-ADMIN_INITIAL_PASSWORD=
+SUPER_ADMIN_NAME=
+SUPER_ADMIN_USERNAME=
+SUPER_ADMIN_EMAIL=
+SUPER_ADMIN_INITIAL_PASSWORD=
 ```
 
-Set a unique username and email and a private 12-72 byte password locally; do not use example credentials or share the values. Restrict the local file with `chmod 600 apps/api/.env`. With `NODE_ENV=development` and database migrations applied, run `CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true npm run admin:bootstrap`. The command associates the new account with Sargodha Enclave, bcrypt-hashes the password, and never prints it. It only creates a new account: if the original Super Admin already exists it makes no changes, and if the configured email or username is already in use it stops without modifying that user. Existing organization details are preserved. Remove the four `ADMIN_*` values and disable the opt-in after setup. Sign in at <http://localhost:5173/login> using community slug `sargodha-enclave` and your configured username or email, then confirm the Admin Dashboard loads.
+Set a unique username and email and a private 12-72 byte password locally; do not use example credentials or share the values. Restrict the local file with `chmod 600 apps/api/.env`. With `NODE_ENV=development` and database migrations applied, run `CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true npm run admin:bootstrap`. The command associates the new account with Sargodha Enclave, bcrypt-hashes the password, and never prints it. It only creates a new account: if an original Super Admin already exists in any organization it makes no changes, and if the configured email or username is already in use it stops without modifying that user. Existing organization details are preserved. Remove the four `SUPER_ADMIN_*` values and disable the opt-in after setup. Sign in at <http://localhost:5173/login> using community slug `sargodha-enclave` and your configured username or email, then confirm the Admin Dashboard loads.
 
 ### Production Super Admin bootstrap
 
-The same create-only bootstrap can run against the live database from a trusted operator shell or one-off deployment task. First deploy the checked-in database migrations with the deployment's migration credentials (`npm run db:migrate:deploy`). Confirm the deployment is targeting the intended live database without printing its connection string. Supply `ADMIN_NAME`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, and a strong unique `ADMIN_INITIAL_PASSWORD` through the production secret manager; never put the password in a command, source file, or chat. Then run `CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true npm run admin:bootstrap` in that environment. The script refuses to run in tests, requires the one-shot opt-in, and exits without changes if an original Super Admin already exists or the identity is taken. Remove the bootstrap secrets and disable the opt-in immediately afterward. Verify sign-in and Admin Dashboard access through the live application. Do not run this against production from a developer machine unless the trusted production operator process explicitly provides that access.
+The same create-only bootstrap can run against the live database from a trusted operator shell or one-off deployment task. First deploy the checked-in database migrations with the deployment's migration credentials (`npm run db:migrate:deploy`). Confirm the deployment is targeting the intended live database without printing its connection string. Supply `SUPER_ADMIN_NAME`, `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_EMAIL`, and a strong unique `SUPER_ADMIN_INITIAL_PASSWORD` through the production secret manager; never put the password in a command, source file, or chat. Then run `CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true npm run admin:bootstrap` in that environment. The script refuses to run in tests, requires the one-shot opt-in, serializes concurrent bootstrap attempts with a PostgreSQL advisory lock, and exits without changes if an original Super Admin already exists or the identity is taken. Remove the bootstrap secrets and disable the opt-in immediately afterward. Verify sign-in and Admin Dashboard access through the live application. Do not run this against production from a developer machine unless the trusted production operator process explicitly provides that access.
 
 Administrators can update their profile, change their password (which revokes sessions), and request an email change that takes effect only after verification. **Employee Management** is available from Admin Settings; Admins can invite Managers, Workers, and Field Workers, revoke pending invitations, resend them, and change employee roles. Employees set their own passwords through the emailed activation link. Public registration never accepts an organization or role choice; the server assigns the configured organization and `CLIENT` role after validating the property.
 
