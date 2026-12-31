@@ -17,8 +17,12 @@ const transport = env.SMTP_HOST && env.SMTP_PORT && env.SMTP_FROM
     })
   : undefined;
 
+export function isEmailConfigured(): boolean {
+  return Boolean(transport && env.SMTP_FROM);
+}
+
 export function ensureEmailConfigured(): void {
-  if (!transport || !env.SMTP_FROM) {
+  if (!isEmailConfigured()) {
     throw new ApiError(503, "EMAIL_DELIVERY_NOT_CONFIGURED", "Email delivery is not configured.");
   }
 }

@@ -15,6 +15,7 @@ const mailer = vi.hoisted(() => ({
 
 vi.mock("./services/email.service.js", () => ({
   ensureEmailConfigured: vi.fn(),
+  isEmailConfigured: vi.fn(() => false),
   sendActionEmail: vi.fn(),
   sendInvoiceEmail: vi.fn(async (input: { recipient: string; invoiceNumber: string; pdf: Buffer }) => {
     mailer.calls.push(input);

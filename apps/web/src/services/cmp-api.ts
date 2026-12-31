@@ -23,11 +23,17 @@ export interface CmpUser {
   permissions?: string[];
 }
 
+export interface ApiErrorDetail {
+  path: string;
+  message: string;
+}
+
 export class ApiRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly code?: string
+    readonly code?: string,
+    readonly details?: ApiErrorDetail[]
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -155,9 +161,11 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    let payload: { error?: { code?: string; message?: string } } = {};
+    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[] } } = {};
     try {
-      payload = await readResponseJson<{ error?: { code?: string; message?: string } }>(response);
+      payload = await readResponseJson<{
+        error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+      }>(response);
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
       payload = {};
@@ -165,7 +173,8 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiRequestError(
       payload.error?.message ?? `Request failed with status ${response.status}.`,
       response.status,
-      payload.error?.code
+      payload.error?.code,
+      payload.error?.details
     );
   }
   if (response.status === 204) {
@@ -231,16 +240,19 @@ export async function apiDownload(path: string): Promise<Blob> {
     }
   }
   if (!response.ok) {
-    let payload: { error?: { code?: string; message?: string } } = {};
+    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[] } } = {};
     try {
-      payload = await readResponseJson<{ error?: { code?: string; message?: string } }>(response);
+      payload = await readResponseJson<{
+        error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+      }>(response);
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
     }
     throw new ApiRequestError(
       payload.error?.message ?? `Request failed with status ${response.status}.`,
       response.status,
-      payload.error?.code
+      payload.error?.code,
+      payload.error?.details
     );
   }
   try {

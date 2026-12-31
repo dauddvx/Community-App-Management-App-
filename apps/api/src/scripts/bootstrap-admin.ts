@@ -65,7 +65,8 @@ async function bootstrapAdmin(): Promise<void> {
 
   const created = await withOrganizationTransaction(initialOrganizationId, async (transaction) => {
     await transaction.$queryRaw`
-      SELECT pg_advisory_xact_lock(918273645::bigint)
+      SELECT true AS locked
+      FROM (SELECT pg_advisory_xact_lock(918273645::bigint)) AS bootstrap_lock
     `;
 
     const configuredTenant = await transaction.tenantDirectory.findUnique({

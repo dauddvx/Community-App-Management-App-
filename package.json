@@ -14,6 +14,7 @@
     "predev": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api",
     "dev": "concurrently -k -n api,web \"npm:dev --workspace=@cmp/api\" \"npm:dev --workspace=@cmp/web\"",
     "admin:bootstrap": "npm run admin:bootstrap --workspace=@cmp/api",
+    "local:seed-registration": "npm run local:seed-registration --workspace=@cmp/api",
     "demo:seed-users": "npm run demo:seed-users --workspace=@cmp/api",
     "build": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run build --workspace=@cmp/api && npm run build --workspace=@cmp/web",
     "typecheck": "npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run typecheck --workspace=@cmp/api && npm run typecheck --workspace=@cmp/web",

@@ -8,8 +8,9 @@ import {
 } from "../generated/prisma/client.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { getPrimaryWebOrigin } from "../config/origins.js";
+import { env } from "../config/env.js";
 import { prisma, withOrganizationTransaction } from "../config/prisma.js";
-import { ensureEmailConfigured, sendActionEmail } from "./email.service.js";
+import { ensureEmailConfigured, isEmailConfigured, sendActionEmail } from "./email.service.js";
 import { ApiError } from "../utils/api-error.js";
 import { getEffectivePermissionsInTransaction } from "./permission.service.js";
 import {
@@ -217,11 +218,18 @@ async function issueOneTimeToken(
   return rawToken;
 }
 
-export async function registerClient(input: RegisterClientInput): Promise<void> {
-  ensureEmailConfigured();
+export async function registerClient(
+  input: RegisterClientInput,
+  options: { allowLocalActivationPreview?: boolean } = {}
+): Promise<string | undefined> {
+  const useLocalActivationPreview =
+    options.allowLocalActivationPreview === true &&
+    env.NODE_ENV === "development" &&
+    !isEmailConfigured();
+  if (!useLocalActivationPreview) ensureEmailConfigured();
   const organization = await resolveDefaultOrganization();
   const organizationId = organization.id;
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
+  const passwordHash = await bcrypt.hash(createOpaqueToken(), BCRYPT_COST);
   const result = await withOrganizationTransaction(organizationId, async (transaction) => {
     const existing = await transaction.user.findUnique({
       where: {
@@ -319,12 +327,15 @@ export async function registerClient(input: RegisterClientInput): Promise<void> 
   });
 
   if (result) {
+    const activationLink = actionUrl("/activate", result.slug, result.token);
+    if (useLocalActivationPreview) return activationLink;
     await sendActionEmail(
       result.email,
       "activate your account",
-      actionUrl("/activate", result.slug, result.token)
+      activationLink
     );
   }
+  return undefined;
 }
 
 export async function resendActivation(input: EmailActionInput): Promise<void> {
@@ -846,11 +857,11 @@ export async function activateAccount(input: ActivateAccountInput): Promise<void
 
     const user = await transaction.user.findFirst({
       where: { id: token.userId, organizationId, status: UserStatus.INVITED, deletedAt: null },
-      select: { id: true, employeeProfile: { select: { id: true } } }
+      select: { id: true }
     });
     if (!user) throw invalidActionToken();
-    if (user.employeeProfile && !passwordHash) {
-      throw new ApiError(400, "ACTIVATION_PASSWORD_REQUIRED", "Set a password to activate your employee account.");
+    if (!passwordHash) {
+      throw new ApiError(400, "ACTIVATION_PASSWORD_REQUIRED", "Set a password to activate your account.");
     }
 
     const consumed = await transaction.oneTimeToken.updateMany({

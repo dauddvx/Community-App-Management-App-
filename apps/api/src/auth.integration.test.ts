@@ -28,6 +28,7 @@ vi.mock("@cmp/contracts", async (importOriginal) => ({
 
 vi.mock("./services/email.service.js", () => ({
   ensureEmailConfigured: vi.fn(),
+  isEmailConfigured: vi.fn(() => false),
   sendActionEmail: vi.fn(async (recipient: string, purpose: string, actionUrl: string) => {
     sentEmails.push({ recipient, purpose, actionUrl });
   })
@@ -571,12 +572,14 @@ describe.skipIf(!enabled)("authentication and authorization integration", () => 
 
   it("registers clients without allowing role escalation and rotates refresh tokens", async () => {
     sentEmails.length = 0;
+    const clientPassword = "Client-Chosen-Password-8!";
+    const ignoredRegistrationPassword = "Ignored-Registration-Password-9!";
     const registration = await request(app)
       .post("/api/auth/register")
       .set("Origin", origin)
       .send({
         email: "new-client@example.test",
-        password: "New-Client-Password-8!",
+        password: ignoredRegistrationPassword,
         displayName: "New Client",
         phone: "+15550000000",
         propertyType: PropertyType.RESIDENTIAL,
@@ -586,20 +589,57 @@ describe.skipIf(!enabled)("authentication and authorization integration", () => 
       });
     expect(registration.status).toBe(202);
     expect(registration.body).not.toHaveProperty("accessToken");
-    expect(sentEmails).toHaveLength(1);
-    const activationToken = new URLSearchParams(new URL(sentEmails[0].actionUrl).hash.slice(1)).get("token");
+    const localActivationPreview = process.env.NODE_ENV === "development";
+    expect(sentEmails).toHaveLength(localActivationPreview ? 0 : 1);
+    let activationUrl: string;
+    if (localActivationPreview) {
+      expect(registration.body.developmentActivationUrl).toEqual(expect.any(String));
+      expect(registration.body.message).toContain("No email was sent");
+      activationUrl = registration.body.developmentActivationUrl as string;
+    } else {
+      expect(registration.body.developmentActivationUrl).toBeUndefined();
+      activationUrl = sentEmails[0].actionUrl;
+    }
+    const activationToken = new URLSearchParams(new URL(activationUrl).hash.slice(1)).get("token");
     expect(activationToken).toBeTruthy();
+
+    const unactivatedLogin = await request(app)
+      .post("/api/auth/login")
+      .set("Origin", origin)
+      .send({
+        organizationSlug: fixture.organizationSlug,
+        email: "new-client@example.test",
+        password: clientPassword
+      });
+    expect(unactivatedLogin.status).toBe(401);
+
+    const missingPassword = await request(app)
+      .post("/api/auth/activate")
+      .set("Origin", origin)
+      .send({ organizationSlug: fixture.organizationSlug, token: activationToken });
+    expect(missingPassword.status).toBe(400);
+    expect(missingPassword.body.error.code).toBe("ACTIVATION_PASSWORD_REQUIRED");
 
     const activation = await request(app)
       .post("/api/auth/activate")
       .set("Origin", origin)
-      .send({ organizationSlug: fixture.organizationSlug, token: activationToken });
+      .send({ organizationSlug: fixture.organizationSlug, token: activationToken, password: clientPassword });
     expect(activation.status).toBe(200);
     const reusedActivation = await request(app)
       .post("/api/auth/activate")
       .set("Origin", origin)
-      .send({ organizationSlug: fixture.organizationSlug, token: activationToken });
+      .send({ organizationSlug: fixture.organizationSlug, token: activationToken, password: clientPassword });
     expect(reusedActivation.status).toBe(400);
+
+    const ignoredRegistrationPasswordLogin = await request(app)
+      .post("/api/auth/login")
+      .set("Origin", origin)
+      .send({
+        organizationSlug: fixture.organizationSlug,
+        email: "new-client@example.test",
+        password: ignoredRegistrationPassword
+      });
+    expect(ignoredRegistrationPasswordLogin.status).toBe(401);
 
     const login = await request(app)
       .post("/api/auth/login")
@@ -607,7 +647,7 @@ describe.skipIf(!enabled)("authentication and authorization integration", () => 
       .send({
         organizationSlug: fixture.organizationSlug,
         email: "new-client@example.test",
-        password: "New-Client-Password-8!"
+        password: clientPassword
       });
     expect(login.status).toBe(200);
     expect(login.body.user.role).toBe("CLIENT");
@@ -636,7 +676,7 @@ describe.skipIf(!enabled)("authentication and authorization integration", () => 
     const logoutCookies = await signIn(
       fixture.organizationSlug,
       "new-client@example.test",
-      "New-Client-Password-8!"
+      clientPassword
     );
     const logout = await request(app)
       .post("/api/auth/logout")

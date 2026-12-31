@@ -43,6 +43,14 @@ For Neon, Render, production environment variables, web/API origins, and Android
    npm run db:migrate
    ```
 
+   To enable local client registration, seed the default community and sample properties into a localhost development database:
+
+   ```sh
+   CMP_ENABLE_LOCAL_REGISTRATION_SEED=true npm run local:seed-registration
+   ```
+
+   This command is development-only, requires a localhost database and explicit opt-in, and never overwrites existing community or property data. For testing, use property code `LOCAL-COM-001` with Commercial, `LOCAL-RES-001` with Residential, or `LOCAL-MIX-001` with Mixed use.
+
 5. Start both applications:
 
    ```sh
@@ -54,6 +62,8 @@ For Neon, Render, production environment variables, web/API origins, and Android
 - API + PostgreSQL readiness: <http://localhost:5000/api/ready>
 
 The web development server proxies `/api` requests to the API. Readiness reports `503` until the runtime `DATABASE_URL` is configured and PostgreSQL is reachable.
+
+When SMTP is not configured, local loopback client registration returns a development-only activation link on the confirmation screen so you can complete testing without sending email. This link is never returned in production or to non-local requests; configure SMTP to test real delivery.
 
 ## Workspace commands
 
@@ -83,7 +93,7 @@ Set a unique username and email and a private 12-72 byte password locally; do no
 
 The same create-only bootstrap can run against the live database from a trusted operator shell or one-off deployment task. First deploy the checked-in database migrations with the deployment's migration credentials (`npm run db:migrate:deploy`). Confirm the deployment is targeting the intended live database without printing its connection string. Supply `SUPER_ADMIN_NAME`, `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_EMAIL`, and a strong unique `SUPER_ADMIN_INITIAL_PASSWORD` through the production secret manager; never put the password in a command, source file, or chat. Then run `CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true npm run admin:bootstrap` in that environment. The script refuses to run in tests, requires the one-shot opt-in, serializes concurrent bootstrap attempts with a PostgreSQL advisory lock, and exits without changes if an original Super Admin already exists or the identity is taken. Remove the bootstrap secrets and disable the opt-in immediately afterward. Verify sign-in and Admin Dashboard access through the live application. Do not run this against production from a developer machine unless the trusted production operator process explicitly provides that access.
 
-Administrators can update their profile, change their password (which revokes sessions), and request an email change that takes effect only after verification. **Employee Management** is available from Admin Settings; Admins can invite Managers, Workers, and Field Workers, revoke pending invitations, resend them, and change employee roles. Employees set their own passwords through the emailed activation link. Public registration never accepts an organization or role choice; the server assigns the configured organization and `CLIENT` role after validating the property.
+Administrators can update their profile, change their password (which revokes sessions), and request an email change that takes effect only after verification. **Employee Management** is available from Admin Settings; Admins can invite Managers, Workers, and Field Workers, revoke pending invitations, resend them, and change employee roles. Clients and invited employees set their own passwords through the emailed activation link before their accounts are activated. Public registration never accepts an organization or role choice; the server assigns the configured organization and `CLIENT` role after validating the property.
 
 ## Monthly billing and invoices
 

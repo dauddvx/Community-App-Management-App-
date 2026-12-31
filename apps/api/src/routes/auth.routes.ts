@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { RequestHandler, Response } from "express";
 import { DEFAULT_ORGANIZATION } from "@cmp/contracts";
+import { env } from "../config/env.js";
 import { authenticate, getAuthContext, requireSameOrigin } from "../middleware/auth.middleware.js";
 import { getEffectivePermissions } from "../services/permission.service.js";
 import { validateRequest } from "../validators/request.validator.js";
@@ -65,7 +66,7 @@ function createAuthLimiter(limit: number, windowMs: number): RequestHandler {
 }
 
 const loginLimiter = createAuthLimiter(20, 15 * 60 * 1000);
-const registrationLimiter = createAuthLimiter(5, 60 * 60 * 1000);
+const registrationLimiter = createAuthLimiter(env.NODE_ENV === "development" ? 100 : 5, 60 * 60 * 1000);
 const recoveryLimiter = createAuthLimiter(5, 15 * 60 * 1000);
 const refreshLimiter = createAuthLimiter(10, 15 * 60 * 1000);
 const activationLimiter = createAuthLimiter(10, 15 * 60 * 1000);
@@ -80,6 +81,10 @@ function validatedBody<T>(response: Response): T {
   return validatedRequest.body;
 }
 
+function isLoopbackAddress(address: string | undefined): boolean {
+  return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
 router.get("/config", (_request, response) => {
   response.json({ data: DEFAULT_ORGANIZATION });
 });
@@ -89,9 +94,20 @@ router.post(
   requireSameOrigin,
   registrationLimiter,
   validateRequest(registerClientSchema),
-  async (_request, response) => {
-    await registerClient(validatedBody<RegisterClientInput>(response));
-    response.status(202).json({ message: "If eligible, an account activation email will be sent." });
+  async (request, response) => {
+    const developmentActivationUrl = await registerClient(
+      validatedBody<RegisterClientInput>(response),
+      {
+        allowLocalActivationPreview:
+          env.NODE_ENV === "development" && isLoopbackAddress(request.socket.remoteAddress)
+      }
+    );
+    response.status(202).json({
+      message: developmentActivationUrl
+        ? "Local development activation link created. No email was sent."
+        : "If eligible, an account activation email will be sent.",
+      ...(developmentActivationUrl ? { developmentActivationUrl } : {})
+    });
   }
 );
 

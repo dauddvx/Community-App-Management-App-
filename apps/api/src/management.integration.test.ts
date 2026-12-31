@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const emailMocks = vi.hoisted(() => ({
   ensureEmailConfigured: vi.fn<() => void>(),
+  isEmailConfigured: vi.fn<() => boolean>(() => false),
   sendActionEmail: vi.fn<
     (recipient: string, purpose: "activate your account" | "reset your password", actionUrl: string) => Promise<void>
   >().mockResolvedValue(undefined)

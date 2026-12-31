@@ -21,7 +21,8 @@ export function ActivationPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const activate = useMutation({
-    mutationFn: () => apiPost("/auth/activate", { organizationSlug, token, password }),
+    mutationFn: (submittedPassword: string) =>
+      apiPost("/auth/activate", { organizationSlug, token, password: submittedPassword }),
     onSuccess: () => navigate("/login", { replace: true })
   });
 
@@ -31,7 +32,10 @@ export function ActivationPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (password !== confirmPassword) {
+    const form = new FormData(event.currentTarget);
+    const submittedPassword = String(form.get("activate-password") ?? "");
+    const submittedConfirmPassword = String(form.get("activate-confirm-password") ?? "");
+    if (submittedPassword !== submittedConfirmPassword) {
       setPasswordError("Passwords do not match.");
       return;
     }
@@ -40,7 +44,7 @@ export function ActivationPage() {
       return;
     }
     setPasswordError("");
-    activate.mutate();
+    activate.mutate(submittedPassword);
   }
 
   return (

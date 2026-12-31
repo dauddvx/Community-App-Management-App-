@@ -4094,6 +4094,12 @@ a {
   line-height: 1.55;
 }
 
+.cmp-feature-success a {
+  color: var(--cmp-blue);
+  font-weight: 650;
+  text-decoration: underline;
+}
+
 .cmp-toast {
   display: flex;
   align-items: flex-start;

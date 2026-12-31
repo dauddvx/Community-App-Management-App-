@@ -41,28 +41,25 @@ function PasswordStrength({ password }: { password: string }) {
 
 export function ClientRegistrationPage() {
   const [submitted, setSubmitted] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [developmentActivationUrl, setDevelopmentActivationUrl] = useState("");
   const [formError, setFormError] = useState("");
   const registration = useMutation({
     mutationFn: (body: {
       email: string;
-      password: string;
       displayName: string;
       phone: string;
       propertyType: "RESIDENTIAL" | "COMMERCIAL" | "MIXED_USE";
       propertyCode: string;
-    }) => apiPost<{ message: string }>("/auth/register", body),
-    onSuccess: () => setSubmitted(true)
+    }) => apiPost<{ message: string; developmentActivationUrl?: string }>("/auth/register", body),
+    onSuccess: (result) => {
+      setDevelopmentActivationUrl(result.developmentActivationUrl ?? "");
+      setSubmitted(true);
+    }
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (password !== confirmPassword) {
-      setFormError("Passwords do not match.");
-      return;
-    }
     setFormError("");
     const propertyType = String(form.get("propertyType") ?? "");
     if (propertyType !== "RESIDENTIAL" && propertyType !== "COMMERCIAL" && propertyType !== "MIXED_USE") {
@@ -71,7 +68,6 @@ export function ClientRegistrationPage() {
     }
     registration.mutate({
       email: String(form.get("email") ?? "").trim(),
-      password: String(form.get("password") ?? ""),
       displayName: String(form.get("displayName") ?? "").trim(),
       phone: String(form.get("phone") ?? "").trim(),
       propertyType,
@@ -81,16 +77,27 @@ export function ClientRegistrationPage() {
 
   return (
     <AuthLayout
-      description="Register with the community and property details provided to you."
+      description={submitted && developmentActivationUrl
+        ? "Use the local activation link to set your password and activate your account."
+        : "Enter your community and property details. We’ll email an activation link so you can set your password."}
       eyebrow="CLIENT REGISTRATION"
-      title={submitted ? "Check your email" : "Create Your Client Account"}
+      title={submitted
+        ? developmentActivationUrl ? "Activate Your Account" : "Check your email"
+        : "Create Your Client Account"}
       footnote={<><ShieldCheck size={14} /> Your account will be registered with {DEFAULT_ORGANIZATION.name}.</>}
     >
       {submitted
-        ? <div className="cmp-feature-success" role="status">If the registration is eligible, account activation instructions will be sent to the supplied email.</div>
+        ? <div className="cmp-feature-success" role="status">
+            {developmentActivationUrl
+              ? <>
+                  <p>SMTP is not configured, so no email was sent. Use this local-only link to set your password and activate the account:</p>
+                  <a href={developmentActivationUrl}>Activate account</a>
+                </>
+              : "If the registration is eligible, account activation instructions will be sent to the supplied email."}
+          </div>
         : <>
             {formError ? <div className="cmp-feature-error" role="alert">{formError}</div> : null}
-            <ErrorNotice error={registration.error} />
+            <ErrorNotice error={registration.error} showDetails />
             <form className="cmp-feature-form cmp-login-form cmp-auth-registration-form" onSubmit={submit}>
               <label htmlFor="cmp-register-name">Full name
                 <input autoComplete="name" className="cmp-form-control" id="cmp-register-name" maxLength={160} name="displayName" required />
@@ -117,25 +124,6 @@ export function ClientRegistrationPage() {
                 <small>Enter the property code provided by your community.</small>
                 <input autoComplete="address-line2" className="cmp-form-control" id="cmp-register-property" maxLength={40} name="propertyCode" required />
               </label>
-              <PasswordField
-                autoComplete="new-password"
-                label="Password"
-                minLength={12}
-                name="register-password"
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 12 characters"
-                value={password}
-              />
-              <PasswordStrength password={password} />
-              <PasswordField
-                autoComplete="new-password"
-                label="Confirm password"
-                minLength={12}
-                name="register-confirm-password"
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-                value={confirmPassword}
-              />
               <label className="cmp-auth-terms">
                 <input name="acceptTerms" required type="checkbox" />
                 <span>I accept the Terms and Conditions.</span>

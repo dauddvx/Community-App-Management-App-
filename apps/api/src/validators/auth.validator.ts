@@ -23,7 +23,6 @@ export const registerClientSchema = z.object({
   query: emptyObject,
   body: z.object({
     email,
-    password,
     displayName: z.string().trim().min(1).max(160),
     phone: z.string().trim().min(3).max(32),
     propertyType: z.enum(["RESIDENTIAL", "COMMERCIAL", "MIXED_USE"]),
