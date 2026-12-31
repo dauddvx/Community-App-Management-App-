@@ -11,7 +11,9 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": [
-      "node"
+      "node",
+      "express",
+      "multer"
     ],
     "verbatimModuleSyntax": true
   },

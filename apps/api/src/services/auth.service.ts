@@ -68,8 +68,10 @@ export interface AuthSession {
 let dummyPasswordHash: Promise<string> | undefined;
 
 function getDummyPasswordHash(): Promise<string> {
-  dummyPasswordHash ??= bcrypt.hash(createOpaqueToken(), BCRYPT_COST);
-  return dummyPasswordHash;
+  if (dummyPasswordHash) return dummyPasswordHash;
+  const hash = bcrypt.hash(createOpaqueToken(), BCRYPT_COST);
+  dummyPasswordHash = hash;
+  return hash;
 }
 
 function invalidCredentials(): ApiError {

@@ -123,7 +123,7 @@ Push the source to the connected Git provider first. Create a Render **Web Servi
 - Build Command:
 
   ```bash
-  npm ci && npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run build --workspace=@cmp/api
+  npm ci --include=dev && npm run build --workspace=@cmp/contracts && npm run prisma:generate --workspace=@cmp/api && npm run build --workspace=@cmp/api
   ```
 
 - Pre-Deploy Command (available on Render paid web services):
@@ -137,7 +137,7 @@ Push the source to the connected Git provider first. Create a Render **Web Servi
 - Start Command:
 
   ```bash
-  node apps/api/dist/server.js
+  npm run start --workspace=@cmp/api
   ```
 
 The server listens on `0.0.0.0:$PORT`. Configure the Render health check path as `/api/ready`. `/api/health` is a liveness endpoint; `/api/ready` reports whether the runtime database connection is ready and returns no credentials or connection details.

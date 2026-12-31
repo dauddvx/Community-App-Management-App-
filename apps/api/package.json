@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
     "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
     "demo:seed-users": "tsx src/scripts/seed-demo-users.ts",
     "build": "tsc -p tsconfig.json",
