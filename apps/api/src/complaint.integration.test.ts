@@ -87,6 +87,10 @@ async function createFixture(): Promise<Fixture> {
     if (!adminRole || !clientRole || !staffRole || !category) {
       throw new Error("Complaint fixture roles or default categories were not provisioned.");
     }
+    await transaction.rolePermission.updateMany({
+      where: { organizationId, roleId: adminRole.id },
+      data: { granted: true }
+    });
 
     const [adminHash, clientHash, staffHash, outsiderHash, otherClientHash] = await Promise.all([
       bcrypt.hash(adminPassword, 4),
@@ -389,7 +393,7 @@ describe.skipIf(!enabled)("complaint management integration", () => {
     const unsafeImage = await request(app)
       .get(`/api/complaints/${complaintId}/attachments/${submissionImage.id}`)
       .set("Cookie", outsiderCookies);
-    expect(unsafeImage.status).toBe(404);
+    expect(unsafeImage.status).toBe(403);
 
     const startWork = await request(app)
       .patch(`/api/staff/tasks/${assignmentId}/status`)

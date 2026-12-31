@@ -93,9 +93,20 @@ async function createFixture(): Promise<BillingFixture> {
       if (!found) throw new Error(`Missing ${code} role.`);
       return found.id;
     };
+    const adminRoleId = role(RoleCode.ADMIN);
+    await transaction.rolePermission.updateMany({
+      where: { organizationId, roleId: adminRoleId },
+      data: { granted: true }
+    });
     const [passwordHash] = await Promise.all([bcrypt.hash(password, 4)]);
     const admin = await transaction.user.create({
-      data: { organizationId, roleId: role(RoleCode.ADMIN), email: adminEmail, displayName: "Billing Admin", passwordHash }
+      data: {
+        organizationId,
+        roleId: adminRoleId,
+        email: adminEmail,
+        displayName: "Billing Admin",
+        passwordHash
+      }
     });
     await transaction.user.create({
       data: { organizationId, roleId: role(RoleCode.MANAGER), email: managerEmail, displayName: "Billing Manager", passwordHash }
@@ -499,7 +510,7 @@ describe.skipIf(!enabled)("monthly billing integration", () => {
         submitForVerification: false
       });
     expect(incorrectPrice.status).toBe(403);
-    expect(incorrectPrice.body.error.code).toBe("BILL_DISCOUNT_FORBIDDEN");
+      expect(incorrectPrice.body.error.code).toBe("BILL_DISCOUNT_FORBIDDEN");
 
     const draft = await request(app)
       .post("/api/billing/bills").set("Origin", origin).set("Cookie", workerCookies)

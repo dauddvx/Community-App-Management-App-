@@ -123,6 +123,10 @@ async function createOrganization(organizationId: string, slug: string): Promise
     if (!adminRole || !managerRole || !clientRole || !workerRole || !fieldWorkerRole) {
       throw new Error("Organization roles were not provisioned.");
     }
+    await transaction.rolePermission.updateMany({
+      where: { organizationId, roleId: adminRole.id },
+      data: { granted: true }
+    });
     const accessibleProperty = await transaction.property.create({
       data: {
         organizationId,

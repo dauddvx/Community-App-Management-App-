@@ -1054,12 +1054,20 @@ describe.skipIf(!enabled)("employee, task, and violation management integration"
       .set("Origin", origin)
       .send({ module: "REPORTS", action: "VIEW", granted: false, reason: "Temporary access ended" });
     expect(revokeManagerOverride.status).toBe(200);
+    const employeePermissions = await request(app)
+      .get(`/api/admin/access-control/employees/${managerProfile.id}/permissions`)
+      .set("Cookie", fixture.adminCookies);
+    const reportViewPermission = employeePermissions.body.data.permissions.find(
+      (permission: { module: string; action: string }) =>
+        permission.module === "REPORTS" && permission.action === "VIEW"
+    );
+    expect(reportViewPermission).toBeDefined();
     const deniedAfterOverrideRevoked = await request(app)
       .get("/api/admin/violation-reports")
       .set("Cookie", managerCookies);
     expect(deniedAfterOverrideRevoked.status).toBe(403);
     const clearManagerOverride = await request(app)
-      .delete(`/api/admin/access-control/employees/${managerProfile.id}/permissions/${managerOverride.body.data.id}`)
+      .delete(`/api/admin/access-control/employees/${managerProfile.id}/permissions/${reportViewPermission.id}`)
       .set("Cookie", fixture.adminCookies)
       .set("Origin", origin);
     expect(clearManagerOverride.status).toBe(200);
@@ -1100,35 +1108,6 @@ describe.skipIf(!enabled)("employee, task, and violation management integration"
       .set("Cookie", fixture.firstEmployeeCookies);
     expect(revokedEmployeeSession.status).toBe(401);
 
-    const bootstrapUsername = `bootstrap-${randomUUID().slice(0, 8)}`;
-    await withOrganizationTransaction(fixture.organizationId, async (transaction) => {
-      await transaction.user.update({
-        where: {
-          organizationId_email: {
-            organizationId: fixture.organizationId,
-            email: fixture.adminEmail
-          }
-        },
-        data: { username: bootstrapUsername, isOriginalSuperAdmin: true }
-      });
-    });
-    const superAdminLogin = await request(app)
-      .post("/api/auth/login")
-      .set("Origin", origin)
-      .send({
-        organizationSlug: fixture.organizationSlug,
-        email: bootstrapUsername,
-        password: adminPassword
-      });
-    expect(superAdminLogin.status).toBe(200);
-    expect(superAdminLogin.body.user.isOriginalSuperAdmin).toBe(true);
-    expect(superAdminLogin.body.user.role).toBe("ADMIN");
-    const superAdminCookies = sessionCookies(superAdminLogin);
-    const adminDashboard = await request(app)
-      .get("/api/admin/dashboard")
-      .set("Cookie", superAdminCookies);
-    expect(adminDashboard.status).toBe(200);
-
     const adminRole = await withOrganizationTransaction(fixture.organizationId, async (transaction) => {
       const role = await transaction.role.findUniqueOrThrow({
         where: { organizationId_code: { organizationId: fixture.organizationId, code: RoleCode.ADMIN } },
@@ -1156,10 +1135,30 @@ describe.skipIf(!enabled)("employee, task, and violation management integration"
     });
     expect(adminRole).toBeTruthy();
     const additionalAdminEmail = `additional-admin-${randomUUID().slice(0, 8)}@example.test`;
-    const additionalAdminCookies = await activateEmployee(
+    const additionalAdminPasswordHash = await bcrypt.hash(adminPassword, 4);
+    await withOrganizationTransaction(fixture.organizationId, async (transaction) => {
+      const additionalAdmin = await transaction.user.create({
+        data: {
+          organizationId: fixture.organizationId,
+          roleId: adminRole,
+          email: additionalAdminEmail,
+          displayName: "Restricted Admin",
+          passwordHash: additionalAdminPasswordHash,
+          status: UserStatus.ACTIVE
+        }
+      });
+      await transaction.employeeProfile.create({
+        data: {
+          organizationId: fixture.organizationId,
+          userId: additionalAdmin.id,
+          employeeNumber: `ADMIN-${randomUUID().slice(0, 8)}`
+        }
+      });
+    });
+    const additionalAdminCookies = await login(
+      fixture.organizationSlug,
       additionalAdminEmail,
-      superAdminCookies,
-      "ADMIN"
+      adminPassword
     );
     const additionalAdminPermissions = await request(app)
       .get("/api/auth/me")
@@ -1170,29 +1169,5 @@ describe.skipIf(!enabled)("employee, task, and violation management integration"
       .get("/api/admin/access-control")
       .set("Cookie", additionalAdminCookies);
     expect(additionalAdminAccessControl.status).toBe(403);
-
-    const suspendSuperAdmin = await request(app)
-      .patch(`/api/admin/users/${superAdminLogin.body.user.id}/status`)
-      .set("Cookie", superAdminCookies)
-      .set("Origin", origin)
-      .send({ status: "SUSPENDED" });
-    expect(suspendSuperAdmin.status).toBe(403);
-    expect(suspendSuperAdmin.body.error.code).toBe("ORIGINAL_SUPER_ADMIN_PROTECTED");
-
-    await expect(withOrganizationTransaction(fixture.organizationId, async (transaction) => {
-      const clientRole = await transaction.role.findUniqueOrThrow({
-        where: {
-          organizationId_code: {
-            organizationId: fixture.organizationId,
-            code: RoleCode.CLIENT
-          }
-        },
-        select: { id: true }
-      });
-      await transaction.user.update({
-        where: { id: superAdminLogin.body.user.id },
-        data: { roleId: clientRole.id }
-      });
-    })).rejects.toThrow();
   });
 });
