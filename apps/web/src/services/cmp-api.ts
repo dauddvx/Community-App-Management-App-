@@ -41,13 +41,15 @@ export class ApiRequestError extends Error {
 }
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
-const emulatorApiBaseUrl = "http://10.0.2.2:5000/api";
+const emulatorApiBaseUrl = import.meta.env.DEV ? "http://10.0.2.2:5000/api" : undefined;
 const nativeApiBaseUrl = configuredApiBaseUrl || emulatorApiBaseUrl;
-export const apiBaseUrl = (
-  Capacitor.isNativePlatform()
-    ? nativeApiBaseUrl
-    : configuredApiBaseUrl || "/api"
-).replace(/\/+$/, "");
+const resolvedApiBaseUrl = Capacitor.isNativePlatform()
+  ? nativeApiBaseUrl
+  : configuredApiBaseUrl || "/api";
+if (!resolvedApiBaseUrl) {
+  throw new Error("VITE_API_BASE_URL is required for native production builds.");
+}
+export const apiBaseUrl = resolvedApiBaseUrl.replace(/\/+$/, "");
 
 let refreshRequest: Promise<boolean> | undefined;
 

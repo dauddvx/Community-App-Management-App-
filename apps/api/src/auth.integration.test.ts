@@ -629,6 +629,28 @@ describe.skipIf(!enabled)("authentication and authorization integration", () => 
       .set("Origin", origin)
       .send({ organizationSlug: fixture.organizationSlug, token: activationToken, password: clientPassword });
     expect(activation.status).toBe(200);
+    const sentEmailCount = sentEmails.length;
+    const duplicateRegistration = await request(app)
+      .post("/api/auth/register")
+      .set("Origin", origin)
+      .send({
+        email: "new-client@example.test",
+        displayName: "Duplicate Client",
+        phone: "+15550000001",
+        propertyType: PropertyType.RESIDENTIAL,
+        propertyCode: "HOME-1"
+      });
+    expect(duplicateRegistration.status).toBe(202);
+    expect(duplicateRegistration.body.developmentActivationUrl).toBeUndefined();
+    expect(sentEmails).toHaveLength(sentEmailCount);
+    const registeredAccountCount = await withOrganizationTransaction(
+      fixture.organizationId,
+      (transaction) => transaction.user.count({
+        where: { organizationId: fixture.organizationId, email: "new-client@example.test" }
+      })
+    );
+    expect(registeredAccountCount).toBe(1);
+
     const reusedActivation = await request(app)
       .post("/api/auth/activate")
       .set("Origin", origin)

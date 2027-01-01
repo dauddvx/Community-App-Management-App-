@@ -1,23 +1,27 @@
 # Complete Application Testing Report
 
-**Run date:** 2026-12-31  
-**Final status:** BLOCKED
+**Updated:** 2026-12-31
+**Final status:** BLOCKED — local API is not listening on its configured port; the browser smoke test and real SMTP delivery remain for the user.
 
 This report distinguishes executed checks from static inspection. A passing build or mocked integration test is not evidence of production email delivery or live production health.
 
 ## 1. Environment Status
 
 - **Local frontend:** `http://localhost:5173/` returned HTTP 200 to a command-line probe. No browser interaction was performed; the user will test the shared browser page.
-- **Local backend:** `/api/health` returned HTTP 200; `/api/ready` returned HTTP 200 and reported ready.
-- **Local database:** PostgreSQL on loopback, database `cmp_dev`. Prisma schema validation passed; all 29 checked-in migrations are applied.
+- **Backend on expected port 5000:** Not listening during this investigation. Direct health/readiness requests could not connect; Vite's `/api/health` proxy returned HTTP 500. The latest backend log entry is a graceful `SIGTERM` shutdown at `2026-12-31T14:20:35Z`; no later startup or registration-500 event appears.
+- **Temporary startup check:** Started the API briefly on diagnostic port 5501; `/api/health` and `/api/ready` returned HTTP 200, with database reported connected. That check made GET requests only, and the temporary server was stopped afterward.
+- **Local database:** Runtime config resolves to loopback PostgreSQL database `cmp_dev` (not a production host). Read-only checks in the app's tenant RLS context found the default tenant, all five expected roles including `CLIENT`, and three active properties: `LOCAL-RES-001`, `LOCAL-COM-001`, `LOCAL-MIX-001`. No migrations, manual data changes, or production record changes were made; the auth integration suite used generated fixtures and cleanup.
+- **SMTP configuration:** The API environment schema loads successfully and the existing Nodemailer service reports configured. No environment values were displayed or modified.
 - **Production frontend/backend/database:** Not tested. No confirmed production URLs or production access were available from the inspected configuration. No production changes were made.
 - **Runtime:** Local Node.js 26.15.1 and npm 11.21.3; project requirements are Node.js 20.19+ and npm 10+.
 
 ## 2. API Testing Summary
 
 - **Static route registrations:** 120 (118 business route handlers plus 2 health routes); 120 unique method/path pairs.
-- **Automated API integration tests:** 18 passed across authentication, billing, complaint, and management suites, against a dedicated loopback test database with checked-in migrations.
-- **API unit/foundation tests:** 13 passed. The 18 database-backed integration cases were skipped in this separate run because the suite was explicitly disabled.
+- **Earlier full API integration run:** 18 passed across authentication, billing, complaint, and management suites against a dedicated loopback scratch database.
+- **Current authentication/registration integration run:** 9 passed against verified local `cmp_dev`; it verified successful registration and that retrying an already-active email returns the generic 202 response without sending another email or creating a second account. The email service was mocked and the suite cleaned up its generated fixtures.
+- **Current API unit/foundation run:** 13 passed; 18 database-backed cases were skipped in that separate run because integration execution was disabled.
+- **Current API typecheck/build:** Both passed.
 - **Per-endpoint execution:** Not complete. The suite covers major workflows, access boundaries, uploads, billing, and error cases, but does not individually test every endpoint.
 - **Per-endpoint request/response/database-effect matrix:** Pending. The list below is a static method/path inventory; each route's body schema, full response shape, and exact database effects still need endpoint-by-endpoint mapping.
 - **General middleware:** Business routers use authentication, permission checks, and role checks, with resource/tenant checks in their handlers and services. Authentication routes have endpoint-specific public/session policies; health routes are public.
@@ -44,22 +48,24 @@ Request schemas are primarily in [apps/api/src/validators/](./apps/api/src/valid
 ## 3. Email Testing
 
 - **Provider:** Nodemailer SMTP transport, determined from code. The secure connection mode is inferred from port 465 versus other ports; SMTP authentication is optional but username and password must be configured together.
-- **Local SMTP configuration:** Not configured in the inspected local environment. The SMTP host, port, sender, and optional auth fields are absent there. This is the direct configuration blocker for real local delivery.
-- **Transport connectivity/authentication/delivery/inbox:** Not tested, as requested. No email was sent and no SMTP connection was made.
-- **Mocked email flows:** Billing integration tests passed with a mocked email service, including failed-delivery/retry behavior. This is not SMTP or inbox-delivery evidence.
+- **Local SMTP configuration:** Present and accepted by the application's configuration schema; `isEmailConfigured()` returned `true`. Values were suppressed.
+- **Transport connectivity/authentication/delivery/inbox:** The user reports that Nodemailer `transporter.verify()` succeeded; I did not repeat external SMTP authentication or send a message. I did run the real service against a loopback-only SMTP endpoint on port 1; it mapped the controlled connection failure to `EMAIL_DELIVERY_FAILED`/HTTP 503 without contacting an external host.
+- **Mocked email flows:** The current registration integration test passed with the email module mocked. Earlier billing integration tests also passed with mocked delivery/failure/retry behavior. These are not real SMTP or inbox-delivery evidence.
 - **Templates/triggers:** Code inspection found authentication activation, invitation, password reset, email-change verification, invoice issue/resend call sites. Actual provider acceptance and recipient delivery remain unverified.
 - **Production email:** Not tested; production configuration and provider logs were unavailable.
-- **Required operator action:** Configure `SMTP_HOST`, `SMTP_PORT`, and a verified `SMTP_FROM` in the local private environment; add `SMTP_USER` and `SMTP_PASSWORD` together only if the relay requires credentials. Do not copy secret values into the sample file or chat.
+- **Failure behavior:** `sendActionEmail()` converts transport exceptions to `EMAIL_DELIVERY_FAILED` (HTTP 503). Registration commits the invited account and activation token before attempting email; on send failure those records remain, and another registration attempt for that still-invited address rotates the token and retries. This path was inspected, not triggered against the real provider.
+- **Remaining:** Real provider acceptance, delivery, and inbox placement are not established by this investigation. Do not copy secret values into the sample file or chat.
 
 ## 4. Authentication Testing
 
-- **Executed:** Login/session, role/permission denial, tenant and ownership boundaries, client registration, token reset/rotation, suspension behavior, and account/employee flows are covered by the passing API integration suites.
+- **Executed:** The current 9-test auth integration suite passed, including client registration, activation, sessions, role/tenant boundaries, and employee flows. Email calls were mocked. Earlier full integration suites also passed.
+- **Duplicate email:** The auth integration test verified the active-account duplicate case. The invited-account path was inspected: it issues a fresh activation token and retries delivery.
 - **Pending:** Complete endpoint-by-endpoint negative cases and a dedicated real-account Super Admin session verification.
 - **Limits:** No production accounts or live external mail actions were used.
 
 ## 5. Database Testing
 
-- **Connection/readiness:** Local API readiness returned HTTP 200.
+- **Connection/readiness:** Database connection was verified read-only from the API configuration and `/api/ready` returned HTTP 200 on the temporary diagnostic instance. The expected API port 5000 is currently unavailable.
 - **Schema/migrations:** Prisma validation passed; local database is current at 29 migrations.
 - **Workflows:** Integration suites exercised complaint, billing, access-control, violation, notification, and payment persistence paths using fixtures.
 - **Production data:** Not accessed or modified.
@@ -100,13 +106,22 @@ The three additive permission migrations were applied to the local `cmp_dev` dat
 
 ## 10. Remaining Issues
 
-- Configure real SMTP credentials/sender securely; actual delivery has not been tested and is intentionally left for the user.
+- Restart the API on port 5000 (`cd apps/api && npm run dev`). The current generic 500 is reproducible at the Vite proxy because its API upstream is stopped; it is not evidence of an SMTP or registration-service exception.
+- No matching registration HTTP 500/request ID exists in `logs/backend.log`; previous registration entries there are 400 or 503. If registration still fails after the API is listening, capture the returned request ID and its corresponding backend log entry.
+- Actual SMTP delivery has not been tested by me. The user reports SMTP authentication verification succeeded; the user should perform the controlled recipient/inbox test.
 - User to perform browser/UI validation in the shared browser page; no browser interactions were performed.
 - Production URLs/access and deployment health were unavailable; production status remains unknown.
 - Full per-endpoint payload/response/database-effect/error matrix and every-endpoint test pass remain outstanding.
 - Production upload durability, mobile device/camera behavior, provider delivery logs, and complete security/performance review remain outstanding.
-- Build completed with non-blocking Rollup warnings about third-party Zod annotations and a Node PostgreSQL-driver deprecation warning during integration tests; neither caused a test/build failure.
+- No production application code or `.env` was modified during this investigation. The auth integration test was extended with the duplicate-email assertion; no migrations or manual record deletions were involved.
+- The authentication integration run emitted a non-fatal PostgreSQL client concurrency deprecation warning.
 
 ## 11. Final Status
 
-**BLOCKED** — local schema/build/API tests passed, but SMTP configuration and delivery evidence, production verification, user-owned browser testing, and complete per-endpoint/security coverage remain outstanding.
+**BLOCKED** — the current reproduced 500 is caused by the API process not listening on port 5000. The API starts and reports ready on a temporary port, and auth/registration integration tests pass with mocked email. Restart the normal API process; if the actual registration request still fails, its request ID and fresh backend logs are needed to identify any separate route-level error. Real SMTP delivery, browser validation, production verification, and complete per-endpoint/security coverage remain outstanding.
+
+## 12. Files Inspected and Modified
+
+- **Inspected:** Registration page/API client and error notice; Vite proxy; auth route, validator, service, email service, environment/Prisma/origin config; API server and scheduler; error/request logging middleware; auth integration tests; Prisma property/role schema; local backend log.
+- **Modified:** [apps/api/src/auth.integration.test.ts](./apps/api/src/auth.integration.test.ts) — asserts duplicate active registration does not send another email or create another account. [COMPLETE_TESTING_REPORT.md](./COMPLETE_TESTING_REPORT.md) — this updated report.
+- **Not modified:** Production application code and `apps/api/.env`.

@@ -1,6 +1,5 @@
 import { healthResponseSchema } from "@cmp/contracts";
-
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
+import { apiBaseUrl } from "./cmp-api.js";
 
 export async function getApiHealth() {
   const response = await fetch(`${apiBaseUrl}/health`);

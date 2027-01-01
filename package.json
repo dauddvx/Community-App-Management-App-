@@ -21,7 +21,7 @@
     "mobile:sync": "npm run build --workspace=@cmp/contracts && npm run build --workspace=@cmp/web && cap sync",
     "mobile:android": "CAPACITOR_ANDROID_STUDIO_PATH=\"${CAPACITOR_ANDROID_STUDIO_PATH:-$HOME/Applications/android-studio/bin/studio.sh}\" cap open android",
     "mobile:ios": "cap open ios",
-    "mobile:apk": "npm run build --workspace=@cmp/contracts && npm run build --workspace=@cmp/web && npx cap copy android && ./android/gradlew -p android assembleDebug",
+    "mobile:apk": "npm run build --workspace=@cmp/contracts && VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://10.0.2.2:5000/api} npm run build --workspace=@cmp/web && npx cap sync android && ./android/gradlew -p android assembleDebug",
     "db:generate": "npm run prisma:generate --workspace=@cmp/api",
     "db:validate": "npm run prisma:validate --workspace=@cmp/api",
     "db:migrate": "npm run prisma:migrate --workspace=@cmp/api",
