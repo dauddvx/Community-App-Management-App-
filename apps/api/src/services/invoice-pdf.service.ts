@@ -38,7 +38,10 @@ export interface InvoicePdfDocument {
 }
 
 function formatDate(value: Date): string {
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(value);
+  return new Intl.DateTimeFormat("en-PK", {
+    dateStyle: "medium",
+    timeZone: "Asia/Karachi"
+  }).format(value);
 }
 
 export function renderInvoicePdf(invoice: InvoicePdfDocument): Promise<Buffer> {
@@ -49,10 +52,13 @@ export function renderInvoicePdf(invoice: InvoicePdfDocument): Promise<Buffer> {
     document.on("end", () => resolve(Buffer.concat(chunks)));
     document.on("error", reject);
 
-    const money = (value: string) => new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: invoice.currency
-    }).format(Number(value));
+    const money = (value: string) => {
+      const amount = new Intl.NumberFormat("en-PK", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(Number(value));
+      return invoice.currency === "PKR" ? `Rs. ${amount}` : `${invoice.currency} ${amount}`;
+    };
     const left = 48;
     const right = 547;
     const addRule = (y: number) => {

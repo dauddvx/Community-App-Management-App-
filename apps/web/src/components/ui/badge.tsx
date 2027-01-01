@@ -7,13 +7,13 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-slate-100 text-slate-700",
+        default: "bg-cmp-badge text-cmp-text",
         primary: "bg-cmp-blue/10 text-cmp-blue",
         success: "bg-cmp-success/10 text-cmp-success",
-        warning: "bg-amber-100 text-cmp-warning-ink",
+        warning: "bg-amber-500/15 text-cmp-warning-ink",
         danger: "bg-cmp-danger/10 text-cmp-danger",
         info: "bg-cmp-teal/10 text-cmp-teal",
-        outline: "border border-slate-200 bg-white text-slate-600"
+        outline: "border border-cmp-border bg-cmp-badge-outline text-cmp-secondary"
       }
     },
     defaultVariants: {

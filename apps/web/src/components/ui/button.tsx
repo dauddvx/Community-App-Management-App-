@@ -7,11 +7,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-cmp-blue text-white shadow-sm hover:bg-cmp-navy",
+        default: "bg-cmp-blue text-cmp-on-accent shadow-sm hover:bg-cmp-blue-hover",
         destructive: "bg-cmp-danger text-white hover:bg-red-700",
-        outline: "border border-slate-200 bg-white text-cmp-text shadow-sm hover:bg-slate-50",
-        secondary: "bg-cmp-navy text-white hover:bg-cmp-navy/90",
-        ghost: "text-cmp-text hover:bg-slate-100",
+        outline: "border border-cmp-border bg-cmp-surface text-cmp-text shadow-sm hover:bg-cmp-hover",
+        secondary: "bg-cmp-secondary-surface text-cmp-text hover:bg-cmp-secondary-hover",
+        ghost: "text-cmp-text hover:bg-cmp-hover",
         link: "text-cmp-blue underline-offset-4 hover:underline"
       },
       size: {
@@ -35,7 +35,7 @@ export interface ButtonProps
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, ...props }, ref) => (
     <button
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={cn("cmp-ui-button", buttonVariants({ variant, size }), className)}
       ref={ref}
       {...props}
     />

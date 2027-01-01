@@ -137,10 +137,10 @@ function AuthenticatedRoutes({ user }: { user: CmpUser }) {
             <RoleRoute allowedRoles={["ADMIN", "CLIENT", "MANAGER", "WORKER", "FIELD_WORKER"]} user={user}>
               {user.role === "ADMIN"
               || user.role === "MANAGER"
-                ? <AdminDashboardPage />
+                ? <AdminDashboardPage user={user} />
                 : user.role === "CLIENT"
                   ? <ClientDashboardPage user={user} />
-                  : <StaffDashboardPage />}
+                  : <StaffDashboardPage user={user} />}
             </RoleRoute>
           }
         />

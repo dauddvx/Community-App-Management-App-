@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card.js";
-import { ErrorNotice, PageHeading, dateTime } from "../../components/feature-page.js";
+import { currentBillingMonth, ErrorNotice, formatMoney, PageHeading, dateTime } from "../../components/feature-page.js";
+import { GlassTabs } from "../../components/ui/glass-tabs.js";
 import { useToast } from "../../components/ui/toast.js";
 import {
   apiDownload,
@@ -91,7 +92,6 @@ interface BillingSettings {
   discountPercent: string;
   dueDays: number;
   billingDay: number;
-  timeZone: string;
   autoIssue: boolean;
   managerCanCreateBills: boolean;
   managerCanVerifyBills: boolean;
@@ -140,9 +140,12 @@ interface ClientBillingSummary {
   currency: string;
 }
 
-function money(value: string | number, currency: string): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value));
-}
+const billingTabs = [
+  { value: "configuration", label: "Configuration" },
+  { value: "operations", label: "Services & work" },
+  { value: "invoices", label: "Invoices" },
+  { value: "complaint-bills", label: "Complaint bills" }
+] as const;
 
 function statusVariant(status: string): "success" | "warning" | "danger" | "primary" | "outline" {
   if (status === "PAID") return "success";
@@ -197,9 +200,9 @@ async function downloadInvoice(invoiceId: string, invoiceNumber: string, audienc
 }
 
 function previousMonthPeriod(): { start: string; end: string } {
-  const now = new Date();
-  const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
+  const [year, month] = currentBillingMonth().split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 2, 1));
+  const last = new Date(Date.UTC(year, month - 1, 0));
   return {
     start: first.toISOString().slice(0, 10),
     end: last.toISOString().slice(0, 10)
@@ -216,29 +219,35 @@ export function BillingManagementPage() {
   const [month, setMonth] = useState("");
   const [status, setStatus] = useState("");
   const [propertyId, setPropertyId] = useState("");
+  const [activeSection, setActiveSection] = useState("configuration");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
   const [issueConfirmationInvoice, setIssueConfirmationInvoice] = useState<InvoiceRow | null>(null);
   const [preview, setPreview] = useState<InvoicePreview[] | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ["billing-settings"],
-    queryFn: () => apiGet<{ data: BillingSettings }>("/admin/billing/settings").then((result) => result.data)
+    queryFn: () => apiGet<{ data: BillingSettings }>("/admin/billing/settings").then((result) => result.data),
+    enabled: activeSection === "configuration"
   });
   const servicesQuery = useQuery({
     queryKey: ["billing-services"],
-    queryFn: () => apiGet<{ data: ServiceRow[] }>("/admin/billing/services").then((result) => result.data)
+    queryFn: () => apiGet<{ data: ServiceRow[] }>("/admin/billing/services").then((result) => result.data),
+    enabled: activeSection === "operations"
   });
   const workQuery = useQuery({
     queryKey: ["billing-completed-work"],
-    queryFn: () => apiGet<{ data: WorkRow[] }>("/admin/billing/completed-work").then((result) => result.data)
+    queryFn: () => apiGet<{ data: WorkRow[] }>("/admin/billing/completed-work").then((result) => result.data),
+    enabled: activeSection === "operations"
   });
   const propertiesQuery = useQuery({
     queryKey: ["billing-properties"],
-    queryFn: () => apiGet<{ data: BillingProperty[] }>("/admin/billing/properties").then((result) => result.data)
+    queryFn: () => apiGet<{ data: BillingProperty[] }>("/admin/billing/properties").then((result) => result.data),
+    enabled: activeSection === "invoices"
   });
   const summaryQuery = useQuery({
     queryKey: ["billing-summary", month],
-    queryFn: () => apiGet<{ data: BillingSummary }>(`/admin/billing/summary${month ? `?month=${month}` : ""}`).then((result) => result.data)
+    queryFn: () => apiGet<{ data: BillingSummary }>(`/admin/billing/summary${month ? `?month=${month}` : ""}`).then((result) => result.data),
+    enabled: activeSection === "invoices"
   });
   const invoiceParams = new URLSearchParams();
   if (search.trim()) invoiceParams.set("search", search.trim());
@@ -247,7 +256,8 @@ export function BillingManagementPage() {
   if (propertyId) invoiceParams.set("propertyId", propertyId);
   const invoiceQuery = useQuery({
     queryKey: ["admin-invoices", search, month, status, propertyId],
-    queryFn: () => apiGet<{ data: InvoiceRow[] }>(`/admin/billing/invoices?${invoiceParams}`).then((result) => result.data)
+    queryFn: () => apiGet<{ data: InvoiceRow[] }>(`/admin/billing/invoices?${invoiceParams}`).then((result) => result.data),
+    enabled: activeSection === "invoices"
   });
   const selectedInvoice = invoiceQuery.data?.find((invoice) => invoice.id === selectedInvoiceId);
   async function downloadAdminInvoice(invoice: InvoiceRow) {
@@ -274,7 +284,6 @@ export function BillingManagementPage() {
   };
   const settingsMutation = useMutation({
     mutationFn: (input: {
-      currency: string;
       contactEmail: string | null;
       contactPhone: string | null;
       organizationAddress: string | null;
@@ -282,7 +291,6 @@ export function BillingManagementPage() {
       discountPercent: number;
       dueDays: number;
       billingDay: number;
-      timeZone: string;
       autoIssue: boolean;
       managerCanCreateBills: boolean;
       managerCanVerifyBills: boolean;
@@ -359,7 +367,6 @@ export function BillingManagementPage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     settingsMutation.mutate({
-      currency: String(form.get("currency")),
       contactEmail: String(form.get("contactEmail")).trim() || null,
       contactPhone: String(form.get("contactPhone")).trim() || null,
       organizationAddress: String(form.get("organizationAddress")).trim() || null,
@@ -367,7 +374,6 @@ export function BillingManagementPage() {
       discountPercent: Number(form.get("discountPercent")),
       dueDays: Number(form.get("dueDays")),
       billingDay: Number(form.get("billingDay")),
-      timeZone: String(form.get("timeZone")),
       autoIssue: form.get("autoIssue") === "on",
       managerCanCreateBills: form.get("managerCanCreateBills") === "on",
       managerCanVerifyBills: form.get("managerCanVerifyBills") === "on",
@@ -426,26 +432,43 @@ export function BillingManagementPage() {
         eyebrow="FINANCE"
         title="Billing & Invoices"
       />
+      <GlassTabs
+        id="admin-billing"
+        items={billingTabs}
+        label="Billing sections"
+        onValueChange={setActiveSection}
+        value={activeSection}
+      />
+      <div
+        aria-labelledby={`admin-billing-tab-${billingTabs.findIndex((tab) => tab.value === activeSection)}`}
+        className="cmp-glass-tab-panel"
+        id="admin-billing-panel"
+        role="tabpanel"
+        tabIndex={0}
+      >
       {errors.map((error, index) => <ErrorNotice error={error} key={index} />)}
-      <ErrorNotice error={summaryQuery.error ?? propertiesQuery.error} />
-      {summaryQuery.data ? <div className="cmp-billing-summary-grid">
+      {activeSection === "invoices" ? <ErrorNotice error={summaryQuery.error ?? propertiesQuery.error} /> : null}
+      {activeSection === "invoices" && summaryQuery.data ? <div className="cmp-billing-summary-grid">
         <div><span>Invoices · {summaryQuery.data.month}</span><strong>{summaryQuery.data.invoiceCount}</strong></div>
-        <div><span>Total invoiced</span><strong>{money(summaryQuery.data.totalInvoiced, summaryQuery.data.currency)}</strong></div>
-        <div><span>Payments received</span><strong>{money(summaryQuery.data.totalPaid, summaryQuery.data.currency)}</strong></div>
-        <div><span>Outstanding · {summaryQuery.data.overdueCount} overdue</span><strong>{money(summaryQuery.data.outstanding, summaryQuery.data.currency)}</strong></div>
+        <div><span>Total invoiced</span><strong>{formatMoney(summaryQuery.data.totalInvoiced, summaryQuery.data.currency)}</strong></div>
+        <div><span>Payments received</span><strong>{formatMoney(summaryQuery.data.totalPaid, summaryQuery.data.currency)}</strong></div>
+        <div><span>Outstanding · {summaryQuery.data.overdueCount} overdue</span><strong>{formatMoney(summaryQuery.data.outstanding, summaryQuery.data.currency)}</strong></div>
       </div> : null}
 
-      <Card>
+      {activeSection === "configuration" ? <Card>
         <CardHeader><div><CardTitle><Settings2 size={17} /> Billing configuration</CardTitle><CardDescription>Tax, discounts, due dates, and the organization’s monthly schedule.</CardDescription></div></CardHeader>
         <CardContent>
           {settingsQuery.error ? <ErrorNotice error={settingsQuery.error} /> : null}
+          {settingsQuery.data?.currency === "PKR"
+            ? <p className="cmp-billing-currency-note">Billing currency: Pakistani Rupee (PKR). Existing invoice amounts are preserved.</p>
+            : settingsQuery.data
+              ? <p className="cmp-access-note" role="status">This organization’s existing billing currency is {settingsQuery.data.currency}. Historical amounts are left unchanged; converting records to PKR requires an audited migration.</p>
+              : null}
           <form className="cmp-feature-form cmp-billing-settings-form" key={JSON.stringify(settingsQuery.data ?? null)} onSubmit={saveSettings}>
-            <label>Currency<input className="cmp-form-control" defaultValue={settingsQuery.data?.currency ?? "PKR"} maxLength={3} name="currency" required /></label>
             <label>Tax rate (%)<input className="cmp-form-control" defaultValue={settingsQuery.data?.taxPercent ?? "0"} max="100" min="0" name="taxPercent" step="0.01" type="number" /></label>
             <label>Discount (%)<input className="cmp-form-control" defaultValue={settingsQuery.data?.discountPercent ?? "0"} max="100" min="0" name="discountPercent" step="0.01" type="number" /></label>
             <label>Due after (days)<input className="cmp-form-control" defaultValue={settingsQuery.data?.dueDays ?? 14} max="365" min="1" name="dueDays" type="number" /></label>
             <label>Billing day<input className="cmp-form-control" defaultValue={settingsQuery.data?.billingDay ?? 1} max="31" min="1" name="billingDay" type="number" /></label>
-            <label>Time zone<input className="cmp-form-control" defaultValue={settingsQuery.data?.timeZone ?? "Asia/Karachi"} name="timeZone" required /></label>
             <label>Organization billing address<input className="cmp-form-control" defaultValue={settingsQuery.data?.organizationAddress ?? ""} name="organizationAddress" /></label>
             <label>Billing contact email<input className="cmp-form-control" defaultValue={settingsQuery.data?.contactEmail ?? ""} name="contactEmail" type="email" /></label>
             <label>Billing contact phone<input className="cmp-form-control" defaultValue={settingsQuery.data?.contactPhone ?? ""} name="contactPhone" type="tel" /></label>
@@ -457,9 +480,9 @@ export function BillingManagementPage() {
             <Button disabled={settingsMutation.isPending} type="submit">Save settings</Button>
           </form>
         </CardContent>
-      </Card>
+      </Card> : null}
 
-      <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid cmp-billing-grid">
+      {activeSection === "operations" ? <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid cmp-billing-grid">
         <Card>
           <CardHeader><div><CardTitle><Wrench size={17} /> Service pricing</CardTitle><CardDescription>Configure the prices used when draft invoices are calculated.</CardDescription></div></CardHeader>
           <CardContent>
@@ -479,7 +502,7 @@ export function BillingManagementPage() {
                     <tr key={service.id}>
                       <td><strong>{service.name}</strong>{!service.isActive ? <small>Inactive</small> : null}</td>
                       <td>{service.category.name}</td>
-                      <td>{service.pricing ? money(service.pricing.unitPrice, service.pricing.currency) : "Not priced"}</td>
+                      <td>{service.pricing ? formatMoney(service.pricing.unitPrice, service.pricing.currency) : "Not priced"}</td>
                       <td>
                         <form className="cmp-billing-price-form" onSubmit={(event) => {
                           event.preventDefault();
@@ -540,8 +563,9 @@ export function BillingManagementPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </div> : null}
 
+      {activeSection === "invoices" ? <>
       <Card>
         <CardHeader><div><CardTitle><FileText size={17} /> Generate monthly invoices</CardTitle><CardDescription>Preview amounts before saving draft invoices. Existing draft invoices for the period can be regenerated.</CardDescription></div></CardHeader>
         <CardContent>
@@ -551,15 +575,15 @@ export function BillingManagementPage() {
             <Button disabled={previewMutation.isPending} type="submit">Preview invoices</Button>
           </form>
           {preview ? <>
-            <div className="cmp-billing-preview-summary"><strong>Preview: {preview.length} active clients</strong><span>{preview.reduce((sum, invoice) => sum + invoice.itemCount, 0)} billable services</span><span>{money(preview.reduce((sum, invoice) => sum + Number(invoice.total), 0), preview[0]?.currency ?? settingsQuery.data?.currency ?? "PKR")} total</span></div>
+            <div className="cmp-billing-preview-summary"><strong>Preview: {preview.length} active clients</strong><span>{preview.reduce((sum, invoice) => sum + invoice.itemCount, 0)} billable services</span><span>{formatMoney(preview.reduce((sum, invoice) => sum + Number(invoice.total), 0), preview[0]?.currency ?? settingsQuery.data?.currency ?? "PKR")} total</span></div>
             <div className="cmp-workspace-table-wrap">
               <table className="cmp-table cmp-feature-table">
                 <thead><tr><th>CLIENT</th><th>SERVICES</th><th>SUBTOTAL</th><th>TAX</th><th>DISCOUNT</th><th>TOTAL</th></tr></thead>
                 <tbody>
                   {preview.map((entry) => <tr key={entry.clientProfileId}>
                     <td>{entry.clientName}<small>{entry.clientEmail}</small></td><td>{entry.itemCount}</td>
-                    <td>{money(entry.subtotal, entry.currency)}</td><td>{money(entry.taxAmount, entry.currency)}</td>
-                    <td>{money(entry.discount, entry.currency)}</td><td><strong>{money(entry.total, entry.currency)}</strong></td>
+                    <td>{formatMoney(entry.subtotal, entry.currency)}</td><td>{formatMoney(entry.taxAmount, entry.currency)}</td>
+                    <td>{formatMoney(entry.discount, entry.currency)}</td><td><strong>{formatMoney(entry.total, entry.currency)}</strong></td>
                   </tr>)}
                 </tbody>
               </table>
@@ -589,7 +613,7 @@ export function BillingManagementPage() {
                   <td><strong>{invoice.invoiceNumber}</strong><small>{invoice.items.length} service lines</small></td>
                   <td>{invoice.clientProfile.user.displayName}<small>{invoice.clientProfile.user.email}</small></td>
                   <td>{invoice.periodStart.slice(0, 7)}</td>
-                  <td>{money(invoice.total, invoice.currency)}</td>
+                  <td>{formatMoney(invoice.total, invoice.currency)}</td>
                   <td>{dateTime(invoice.dueAt)}</td>
                   <td><Badge variant={statusVariant(invoice.status)}>{displayStatus(invoice.status)}</Badge></td>
                   <td><div className="cmp-billing-actions">
@@ -616,15 +640,15 @@ export function BillingManagementPage() {
         <CardContent className="cmp-billing-detail">
           <div className="cmp-workspace-table-wrap">
             <table className="cmp-table cmp-feature-table"><thead><tr><th>SERVICE</th><th>PROPERTY / UNIT</th><th>QTY</th><th>PRICE</th><th>LINE TOTAL</th></tr></thead>
-              <tbody>{selectedInvoice.items.map((item) => <tr key={item.id}><td>{item.descriptionSnapshot}</td><td>{item.propertySnapshot}</td><td>{item.quantity}</td><td>{money(item.unitPrice, selectedInvoice.currency)}</td><td>{money(item.lineTotal, selectedInvoice.currency)}</td></tr>)}</tbody>
+              <tbody>{selectedInvoice.items.map((item) => <tr key={item.id}><td>{item.descriptionSnapshot}</td><td>{item.propertySnapshot}</td><td>{item.quantity}</td><td>{formatMoney(item.unitPrice, selectedInvoice.currency)}</td><td>{formatMoney(item.lineTotal, selectedInvoice.currency)}</td></tr>)}</tbody>
             </table>
           </div>
           <div className="cmp-billing-totals">
-            <span>Subtotal <strong>{money(selectedInvoice.subtotal, selectedInvoice.currency)}</strong></span>
-            <span>Tax ({selectedInvoice.taxPercent}%) <strong>{money(selectedInvoice.taxAmount, selectedInvoice.currency)}</strong></span>
-            <span>Additional charges <strong>{money(selectedInvoice.additionalCharges, selectedInvoice.currency)}</strong></span>
-            <span>Discount <strong>-{money(selectedInvoice.discount, selectedInvoice.currency)}</strong></span>
-            <span>Total payable <strong>{money(selectedInvoice.total, selectedInvoice.currency)}</strong></span>
+            <span>Subtotal <strong>{formatMoney(selectedInvoice.subtotal, selectedInvoice.currency)}</strong></span>
+            <span>Tax ({selectedInvoice.taxPercent}%) <strong>{formatMoney(selectedInvoice.taxAmount, selectedInvoice.currency)}</strong></span>
+            <span>Additional charges <strong>{formatMoney(selectedInvoice.additionalCharges, selectedInvoice.currency)}</strong></span>
+            <span>Discount <strong>-{formatMoney(selectedInvoice.discount, selectedInvoice.currency)}</strong></span>
+            <span>Total payable <strong>{formatMoney(selectedInvoice.total, selectedInvoice.currency)}</strong></span>
           </div>
           <div className="cmp-billing-delivery">
             <strong>Email delivery</strong>
@@ -662,11 +686,13 @@ export function BillingManagementPage() {
           </form> : null}
         </CardContent>
       </Card> : null}
-      {issueConfirmationInvoice ? <div aria-label="Confirm invoice delivery" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/55 p-4" role="dialog">
-        <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
+      </> : null}
+      {activeSection === "complaint-bills" ? <ComplaintBillsPanel admin /> : null}
+      {issueConfirmationInvoice ? <div aria-label="Confirm invoice delivery" aria-modal="true" className="cmp-modal-backdrop fixed inset-0 z-50 grid place-items-center bg-slate-950/55 p-4" role="dialog">
+        <div className="cmp-modal max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 sm:p-7">
           <h2 className="text-xl font-semibold text-slate-900">Confirm and send invoice</h2>
           <p className="mt-1 text-sm text-slate-600">Finalizing this draft issues the invoice and emails the client.</p>
-          <div className="mt-5 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+          <div className="cmp-modal-summary mt-5 grid gap-3 p-4 text-sm sm:grid-cols-2">
             <div><span className="text-slate-500">Invoice</span><strong className="block">{issueConfirmationInvoice.invoiceNumber}</strong></div>
             <div><span className="text-slate-500">Billing period</span><strong className="block">{issueConfirmationInvoice.periodStart.slice(0, 7)}</strong></div>
             <div><span className="text-slate-500">Client and email</span><strong className="block">{issueConfirmationInvoice.clientProfile.user.displayName} · {issueConfirmationInvoice.clientProfile.user.email}</strong></div>
@@ -677,16 +703,16 @@ export function BillingManagementPage() {
               <thead><tr className="border-b text-xs text-slate-500"><th className="py-2">Description</th><th className="py-2">Property</th><th className="py-2">Qty</th><th className="py-2 text-right">Amount</th></tr></thead>
               <tbody>{issueConfirmationInvoice.items.map((item) => <tr className="border-b last:border-0" key={item.id}>
                 <td className="py-2">{item.descriptionSnapshot}</td><td className="py-2">{item.propertySnapshot}</td><td className="py-2">{item.quantity}</td>
-                <td className="py-2 text-right">{money(item.lineTotal, issueConfirmationInvoice.currency)}</td>
+                <td className="py-2 text-right">{formatMoney(item.lineTotal, issueConfirmationInvoice.currency)}</td>
               </tr>)}</tbody>
             </table>
           </div>
           <div className="mt-4 space-y-1 border-t pt-3 text-sm">
-            <p className="flex justify-between"><span>Subtotal</span><strong>{money(issueConfirmationInvoice.subtotal, issueConfirmationInvoice.currency)}</strong></p>
-            <p className="flex justify-between"><span>Tax</span><strong>{money(issueConfirmationInvoice.taxAmount, issueConfirmationInvoice.currency)}</strong></p>
-            <p className="flex justify-between"><span>Additional charges</span><strong>{money(issueConfirmationInvoice.additionalCharges, issueConfirmationInvoice.currency)}</strong></p>
-            <p className="flex justify-between"><span>Discount</span><strong>−{money(issueConfirmationInvoice.discount, issueConfirmationInvoice.currency)}</strong></p>
-            <p className="flex justify-between border-t pt-2 text-base"><span>Total payable</span><strong>{money(issueConfirmationInvoice.total, issueConfirmationInvoice.currency)}</strong></p>
+            <p className="flex justify-between"><span>Subtotal</span><strong>{formatMoney(issueConfirmationInvoice.subtotal, issueConfirmationInvoice.currency)}</strong></p>
+            <p className="flex justify-between"><span>Tax</span><strong>{formatMoney(issueConfirmationInvoice.taxAmount, issueConfirmationInvoice.currency)}</strong></p>
+            <p className="flex justify-between"><span>Additional charges</span><strong>{formatMoney(issueConfirmationInvoice.additionalCharges, issueConfirmationInvoice.currency)}</strong></p>
+            <p className="flex justify-between"><span>Discount</span><strong>−{formatMoney(issueConfirmationInvoice.discount, issueConfirmationInvoice.currency)}</strong></p>
+            <p className="flex justify-between border-t pt-2 text-base"><span>Total payable</span><strong>{formatMoney(issueConfirmationInvoice.total, issueConfirmationInvoice.currency)}</strong></p>
           </div>
           <div className="mt-6 flex flex-col-reverse justify-end gap-2 sm:flex-row">
             <Button onClick={() => setIssueConfirmationInvoice(null)} type="button" variant="outline">Cancel</Button>
@@ -696,7 +722,7 @@ export function BillingManagementPage() {
           </div>
         </div>
       </div> : null}
-      <ComplaintBillsPanel admin />
+      </div>
     </>
   );
 }
@@ -730,7 +756,7 @@ export function ClientInvoicesPage() {
       <div className="cmp-stat-grid cmp-workspace-client-stats">
         <SummaryCard detail="All issued and approved invoices" icon={FileText} title="Invoices" value={summaryQuery.data?.totalInvoices ?? "—"} />
         <SummaryCard detail="Issued balances awaiting payment" icon={Send} title="Payments due" tone="amber" value={summaryQuery.data?.pendingPayments ?? "—"} />
-        <SummaryCard detail="Total issued balance outstanding" icon={Wrench} title="Outstanding" tone="teal" value={summaryQuery.data ? money(summaryQuery.data.outstandingAmount, summaryQuery.data.currency) : "—"} />
+        <SummaryCard detail="Total issued balance outstanding" icon={Wrench} title="Outstanding" tone="teal" value={summaryQuery.data ? formatMoney(summaryQuery.data.outstandingAmount, summaryQuery.data.currency) : "—"} />
         <SummaryCard detail="Successfully paid invoices" icon={Download} title="Paid" tone="green" value={summaryQuery.data?.paidInvoices ?? "—"} />
       </div>
       <Card>
@@ -745,7 +771,7 @@ export function ClientInvoicesPage() {
                 {(query.data ?? []).map((invoice) => <tr key={invoice.id}>
                   <td><strong>{invoice.invoiceNumber}</strong><small>{invoice.complaint?.reference ?? `${invoice.items.length} service lines`}</small></td>
                   <td>{invoice.periodStart.slice(0, 7)}</td><td>{dateTime(invoice.generatedAt)}</td><td>{dateTime(invoice.dueAt)}</td>
-                  <td>{money(invoice.total, invoice.currency)}</td><td><Badge variant={statusVariant(invoice.status)}>{displayStatus(invoice.status)}</Badge></td>
+                  <td>{formatMoney(invoice.total, invoice.currency)}</td><td><Badge variant={statusVariant(invoice.status)}>{displayStatus(invoice.status)}</Badge></td>
                   <td><div className="cmp-billing-actions"><Button onClick={() => setSelectedInvoiceId(invoice.id)} size="sm" variant="outline">Details</Button>{invoice.status !== "DRAFT" && invoice.status !== "VOID" ? <Button aria-label={`Download invoice ${invoice.invoiceNumber}`} onClick={() => void download(invoice)} size="sm"><Download size={13} /> PDF</Button> : null}</div></td>
                 </tr>)}
                 {query.data?.length === 0 ? <tr><td className="cmp-empty-cell" colSpan={7}>No invoices have been generated for this billing period.</td></tr> : null}
@@ -760,7 +786,7 @@ export function ClientInvoicesPage() {
           {selectedInvoice.status === "APPROVED" ? <p className="cmp-empty-note" role="status">This invoice is approved and available for review. It is not payable yet because email delivery has not completed.</p> : null}
           <div className="cmp-workspace-table-wrap">
             <table className="cmp-table cmp-feature-table"><thead><tr><th>SERVICE</th><th>PROPERTY / UNIT</th><th>QTY</th><th>PRICE</th><th>AMOUNT</th></tr></thead>
-              <tbody>{selectedInvoice.items.map((item) => <tr key={item.id}><td>{item.descriptionSnapshot}</td><td>{item.propertySnapshot}</td><td>{item.quantity}</td><td>{money(item.unitPrice, selectedInvoice.currency)}</td><td>{money(item.lineTotal, selectedInvoice.currency)}</td></tr>)}</tbody>
+              <tbody>{selectedInvoice.items.map((item) => <tr key={item.id}><td>{item.descriptionSnapshot}</td><td>{item.propertySnapshot}</td><td>{item.quantity}</td><td>{formatMoney(item.unitPrice, selectedInvoice.currency)}</td><td>{formatMoney(item.lineTotal, selectedInvoice.currency)}</td></tr>)}</tbody>
             </table>
           </div>
           <p className="cmp-empty-note">
@@ -769,11 +795,11 @@ export function ClientInvoicesPage() {
             {selectedInvoice.complaint?.reference ? ` · Complaint ${selectedInvoice.complaint.reference}` : ""}
           </p>
           <div className="cmp-billing-totals">
-            <span>Subtotal <strong>{money(selectedInvoice.subtotal, selectedInvoice.currency)}</strong></span>
-            <span>Tax ({selectedInvoice.taxPercent}%) <strong>{money(selectedInvoice.taxAmount, selectedInvoice.currency)}</strong></span>
-            <span>Additional charges <strong>{money(selectedInvoice.additionalCharges, selectedInvoice.currency)}</strong></span>
-            <span>Discount <strong>-{money(selectedInvoice.discount, selectedInvoice.currency)}</strong></span>
-            <span>Total payable <strong>{money(selectedInvoice.total, selectedInvoice.currency)}</strong></span>
+            <span>Subtotal <strong>{formatMoney(selectedInvoice.subtotal, selectedInvoice.currency)}</strong></span>
+            <span>Tax ({selectedInvoice.taxPercent}%) <strong>{formatMoney(selectedInvoice.taxAmount, selectedInvoice.currency)}</strong></span>
+            <span>Additional charges <strong>{formatMoney(selectedInvoice.additionalCharges, selectedInvoice.currency)}</strong></span>
+            <span>Discount <strong>-{formatMoney(selectedInvoice.discount, selectedInvoice.currency)}</strong></span>
+            <span>Total payable <strong>{formatMoney(selectedInvoice.total, selectedInvoice.currency)}</strong></span>
           </div>
           <Button onClick={() => void download(selectedInvoice)} size="sm"><Download size={14} /> Download PDF</Button>
         </CardContent>

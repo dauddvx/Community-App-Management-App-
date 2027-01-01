@@ -110,7 +110,11 @@ export function EmployeeManagementPage({
       department?: string;
     }) => apiPost<{ data: Employee }>("/admin/employees", input),
     onSuccess: async () => {
-      toast({ tone: "success", title: "Invitation sent", detail: "The team member can activate their account using the email link." });
+      toast({
+        tone: "success",
+        title: "Invitation email accepted",
+        detail: "The email service accepted the message; delivery to the recipient's inbox is not confirmed."
+      });
       setShowInvite(false);
       setPage(1);
       await queryClient.invalidateQueries({ queryKey: ["admin-employees"] });
@@ -320,7 +324,14 @@ export function EmployeeDetailPage({
   });
   const activationMutation = useMutation({
     mutationFn: () => apiPost(`/admin/employees/${employeeId}/activation`, {}),
-    onSuccess: async () => { toast({ tone: "success", title: "Invitation email sent" }); await invalidate(); }
+    onSuccess: async () => {
+      toast({
+        tone: "success",
+        title: "Invitation email accepted",
+        detail: "The email service accepted the message; delivery to the recipient's inbox is not confirmed."
+      });
+      await invalidate();
+    }
   });
   const revokeInvitationMutation = useMutation({
     mutationFn: () => apiDelete(`/admin/employees/${employeeId}/activation`),

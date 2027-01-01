@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +17,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Avatar } from "../../components/ui/avatar.js";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
-import { dateTime, ErrorNotice, PageHeading } from "../../components/feature-page.js";
+import { dateTime, dateTimeLocalInput, dateTimeLocalToIso, ErrorNotice, PageHeading } from "../../components/feature-page.js";
 import { useToast } from "../../components/ui/toast.js";
 import {
   Card,
@@ -155,16 +154,6 @@ interface MaintenanceStaff {
   user: { displayName: string; email: string };
 }
 
-interface NotificationItem {
-  id: string;
-  title: string;
-  body: string;
-  resourceType: string | null;
-  resourceId: string | null;
-  readAt: string | null;
-  createdAt: string;
-}
-
 interface MaintenanceEvidencePolicy {
   requireBeforeMaintenancePhoto: boolean;
   requireAfterMaintenancePhoto: boolean;
@@ -240,11 +229,6 @@ function taskEventLabel(eventType: string): string {
     RESOLVED: "Work marked resolved"
   };
   return labels[eventType] ?? "Task updated";
-}
-
-function localDateTimeInput(value: Date): string {
-  const localTime = new Date(value.getTime() - value.getTimezoneOffset() * 60_000);
-  return localTime.toISOString().slice(0, 16);
 }
 
 function StatusBadge({ status }: { status: ComplaintStatus }) {
@@ -901,7 +885,7 @@ export function ComplaintDetailPage({ user }: { user: CmpUser }) {
                           Deadline
                           <input
                             className="cmp-form-control"
-                            min={localDateTimeInput(new Date(Date.now() + 60_000))}
+                            min={dateTimeLocalInput(new Date(Date.now() + 60_000))}
                             onChange={(event) => setAssignmentDueAt(event.target.value)}
                             type="datetime-local"
                             value={assignmentDueAt}
@@ -913,7 +897,7 @@ export function ComplaintDetailPage({ user }: { user: CmpUser }) {
                             employeeProfileId: selectedEmployeeId,
                             priority: assignmentPriority || assignment?.priority || complaint.priority,
                             instructions: assignmentInstructions,
-                            ...(assignmentDueAt ? { dueAt: new Date(assignmentDueAt).toISOString() } : {})
+                            ...(assignmentDueAt ? { dueAt: dateTimeLocalToIso(assignmentDueAt) } : {})
                           })}
                           type="button"
                         >
@@ -1157,42 +1141,4 @@ export function StaffTaskListPage({ view = "assigned" }: { view?: "assigned" | "
     </>
   );
 }
-
-export function ClientNotificationsPage() {
-  const query = useQuery({
-    queryKey: ["client-notifications"],
-    queryFn: () => apiGet<{ data: NotificationItem[] }>("/client/notifications").then((result) => result.data)
-  });
-  return (
-    <>
-      <PageHeading
-        description="Status changes for your community maintenance requests."
-        eyebrow="ACTIVITY"
-        title="Notifications"
-      />
-      <ErrorNotice error={query.error} />
-      <Card>
-        <CardContent className="cmp-notification-list">
-          {(query.data ?? []).map((notification) => (
-            <article className="cmp-notification-item" key={notification.id}>
-              <span className="cmp-notification-icon"><Bell size={16} /></span>
-              <div>
-                <strong>{notification.title}</strong>
-                <p>{notification.body}</p>
-                <time dateTime={notification.createdAt}>{dateTime(notification.createdAt)}</time>
-              </div>
-              {notification.resourceId
-                ? <Link aria-label={`View ${notification.title}`} to={notification.resourceType === "VIOLATION" ? `/violations/${notification.resourceId}` : `/complaints/${notification.resourceId}`}><ChevronRight size={16} /></Link>
-                : null}
-            </article>
-          ))}
-          {!query.isPending && query.data?.length === 0
-            ? <p className="cmp-empty-note">You are all caught up. Complaint updates will appear here.</p>
-            : null}
-        </CardContent>
-      </Card>
-    </>
-  );
-}
-
 

@@ -21,7 +21,14 @@ import {
   apiPost,
   apiUpload
 } from "../../services/cmp-api.js";
-import { dateTime, ErrorNotice, PageHeading } from "../../components/feature-page.js";
+import {
+  dateTime,
+  dateTimeLocalInput,
+  dateTimeLocalToIso,
+  ErrorNotice,
+  formatMoney,
+  PageHeading
+} from "../../components/feature-page.js";
 
 type ViolationStatus =
   | "REPORTED"
@@ -130,10 +137,6 @@ interface ViolationCategoryOption {
 }
 function label(value: string): string {
   return value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function localDateTimeValue(date: Date): string {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 interface FieldWorkerViolationOptions {
@@ -272,10 +275,10 @@ export function AdminViolationManagementPage({ canManageCategories = false }: { 
     formData.set("title", String(form.get("title") ?? ""));
     formData.set("description", String(form.get("description") ?? ""));
     formData.set("locationDescription", String(form.get("locationDescription") ?? ""));
-    formData.set("occurredAt", new Date(String(form.get("occurredAt") ?? "")).toISOString());
+    formData.set("occurredAt", dateTimeLocalToIso(String(form.get("occurredAt") ?? "")));
     formData.set("reporterRemarks", String(form.get("reporterRemarks") ?? ""));
     formData.set("allowClientResponse", form.has("allowClientResponse") ? "true" : "false");
-    if (dueAt) formData.set("dueAt", new Date(dueAt).toISOString());
+    if (dueAt) formData.set("dueAt", dateTimeLocalToIso(dueAt));
     for (const file of files) formData.append("images", file);
     createMutation.mutate(formData);
   }
@@ -319,7 +322,7 @@ export function AdminViolationManagementPage({ canManageCategories = false }: { 
                   </label>
                   <label>
                     Occurred at
-                    <input className="cmp-form-control" defaultValue={localDateTimeValue(new Date())} max={localDateTimeValue(new Date())} name="occurredAt" required type="datetime-local" />
+                    <input className="cmp-form-control" defaultValue={dateTimeLocalInput(new Date())} max={dateTimeLocalInput(new Date())} name="occurredAt" required type="datetime-local" />
                   </label>
                   <label className="cmp-form-wide">
                     Notice title
@@ -335,7 +338,7 @@ export function AdminViolationManagementPage({ canManageCategories = false }: { 
                   </label>
                   <label>
                     Corrective action deadline
-                    <input className="cmp-form-control" min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)} name="dueAt" type="datetime-local" />
+                    <input className="cmp-form-control" min={dateTimeLocalInput(new Date(Date.now() + 60_000))} name="dueAt" type="datetime-local" />
                   </label>
                   <label className="cmp-checkbox-field">
                     <input name="allowClientResponse" type="checkbox" />
@@ -636,7 +639,7 @@ export function FieldWorkerViolationReportPage() {
     for (const name of ["clientPropertyId", "categoryId", "title", "description", "locationDescription", "reporterRemarks"]) {
       formData.set(name, String(fields.get(name) ?? ""));
     }
-    formData.set("occurredAt", new Date(String(fields.get("occurredAt") ?? "")).toISOString());
+    formData.set("occurredAt", dateTimeLocalToIso(String(fields.get("occurredAt") ?? "")));
     for (const photo of pendingPhotos) formData.append("images", photo.file, photo.file.name);
     createMutation.mutate(formData);
   }
@@ -725,7 +728,7 @@ export function FieldWorkerViolationReportPage() {
               </label>
               <label>
                 Date and time observed
-                <input className="cmp-form-control" defaultValue={localDateTimeValue(new Date())} max={localDateTimeValue(new Date())} name="occurredAt" required type="datetime-local" />
+                <input className="cmp-form-control" defaultValue={dateTimeLocalInput(new Date())} max={dateTimeLocalInput(new Date())} name="occurredAt" required type="datetime-local" />
               </label>
               <label className="cmp-form-wide">
                 Report title
@@ -1071,7 +1074,7 @@ export function ViolationDetailPage({
     statusMutation.mutate({
       status,
       ...(publicNote.trim() ? { note: publicNote.trim() } : {}),
-      ...(deadline ? { dueAt: new Date(deadline).toISOString() } : {})
+      ...(deadline ? { dueAt: dateTimeLocalToIso(deadline) } : {})
     });
   }
 
@@ -1116,14 +1119,14 @@ export function ViolationDetailPage({
               </label>
               <label>
                 Compliance deadline
-                <input className="cmp-form-control" min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)} onChange={(event) => setDeadline(event.target.value)} type="datetime-local" value={deadline} />
+                <input className="cmp-form-control" min={dateTimeLocalInput(new Date(Date.now() + 60_000))} onChange={(event) => setDeadline(event.target.value)} type="datetime-local" value={deadline} />
               </label>
               <Button
                 disabled={warningMutation.isPending || warningTitle.trim().length < 3 || warningText.trim().length < 10}
                 onClick={() => warningMutation.mutate({
                   title: warningTitle.trim(),
                   noticeText: warningText.trim(),
-                  ...(deadline ? { dueAt: new Date(deadline).toISOString() } : {})
+                  ...(deadline ? { dueAt: dateTimeLocalToIso(deadline) } : {})
                 })}
                 size="sm"
                 type="button"
@@ -1149,7 +1152,7 @@ export function ViolationDetailPage({
                   amount: Number(fineAmount),
                   currency: "PKR",
                   reason: fineReason.trim(),
-                  ...(deadline ? { dueAt: new Date(deadline).toISOString() } : {})
+                  ...(deadline ? { dueAt: dateTimeLocalToIso(deadline) } : {})
                 })}
                 size="sm"
                 type="button"
@@ -1194,7 +1197,7 @@ export function ViolationDetailPage({
                 ? <div className="cmp-action-stack">
                     {violation.fines.map((fine) => (
                       <div className="cmp-management-account" key={fine.id}>
-                        <strong>{fine.currency} {Number(fine.amount).toFixed(2)} · {label(fine.status)}</strong>
+                        <strong>{formatMoney(fine.amount, fine.currency)} · {label(fine.status)}</strong>
                         <p>{fine.reason}</p>
                         {fine.rejectionReason ? <small>Rejected: {fine.rejectionReason}</small> : null}
                         {audience === "ADMIN" && canApproveFine && fine.status === "PENDING_APPROVAL"
@@ -1330,7 +1333,7 @@ export function ViolationDetailPage({
                     </label>
                     <label>
                       Corrective deadline
-                      <input className="cmp-form-control" min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)} onChange={(event) => setDeadline(event.target.value)} type="datetime-local" value={deadline} />
+                      <input className="cmp-form-control" min={dateTimeLocalInput(new Date(Date.now() + 60_000))} onChange={(event) => setDeadline(event.target.value)} type="datetime-local" value={deadline} />
                     </label>
                     {statusActions[violation.status].map((nextStatus) => (
                       <Button disabled={statusMutation.isPending} key={nextStatus} onClick={() => updateStatus(nextStatus)} variant={nextStatus === "CLOSED" ? "secondary" : "outline"}>

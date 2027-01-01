@@ -5,8 +5,14 @@ import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "../../components/ui/button.js";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card.js";
+import { GlassTabs } from "../../components/ui/glass-tabs.js";
 import { useToast } from "../../components/ui/toast.js";
-import { ErrorNotice, PageHeading, dateTime } from "../../components/feature-page.js";
+import {
+  dateTime,
+  dateTimeLocalToIso,
+  ErrorNotice,
+  PageHeading
+} from "../../components/feature-page.js";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../../services/cmp-api.js";
 import type { CmpRole, CmpUser } from "../../services/cmp-api.js";
 
@@ -80,6 +86,7 @@ const tabs: AccessTab[] = [
   "Access History",
   "Security Settings"
 ];
+const tabItems = tabs.map((tab) => ({ value: tab, label: tab }));
 const roles: CmpRole[] = ["ADMIN", "CLIENT", "MANAGER", "WORKER", "FIELD_WORKER"];
 const roleDescriptions: Record<CmpRole, string> = {
   ADMIN: "Organization-wide administration. Admin role grants are protected by the original Super Admin.",
@@ -123,7 +130,8 @@ export function AccessControlPage({ user }: { user: CmpUser }) {
       .then((result) => result.data.employees.filter((employee) =>
         !employee.user.isOriginalSuperAdmin &&
         (user.isOriginalSuperAdmin || employee.user.role.code !== "ADMIN")
-      ))
+      )),
+    enabled: activeTab === "Employee Permissions"
   });
   const employeePermissionsQuery = useQuery({
     queryKey: ["employee-permissions", employeeId],
@@ -164,7 +172,7 @@ export function AccessControlPage({ user }: { user: CmpUser }) {
         module: input.module,
         action: input.action,
         granted: input.granted,
-        expiresAt: input.granted && grantExpiry ? new Date(grantExpiry).toISOString() : null,
+        expiresAt: input.granted && grantExpiry ? dateTimeLocalToIso(grantExpiry) : null,
         reason: grantReason.trim() || undefined
       }),
     onSuccess: async () => {
@@ -206,20 +214,20 @@ export function AccessControlPage({ user }: { user: CmpUser }) {
         <OverviewCard icon={LockKeyhole} label="Suspended accounts" value={overviewQuery.data?.summary.suspendedAccounts ?? 0} />
         <OverviewCard icon={Clock3} label="Pending invitations" value={overviewQuery.data?.summary.pendingInvitations ?? 0} />
       </div>
-      <div aria-label="Access control sections" className="cmp-access-tabs" role="tablist">
-        {tabs.map((tab) => (
-          <button
-            aria-selected={activeTab === tab}
-            className={`cmp-access-tab${activeTab === tab ? " is-active" : ""}`}
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            role="tab"
-            type="button"
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
+      <GlassTabs
+        id="access-control"
+        items={tabItems}
+        label="Access control sections"
+        onValueChange={(tab) => setActiveTab(tab as AccessTab)}
+        value={activeTab}
+      />
+      <div
+        aria-labelledby={`access-control-tab-${tabs.indexOf(activeTab)}`}
+        className="cmp-glass-tab-panel"
+        id="access-control-panel"
+        role="tabpanel"
+        tabIndex={0}
+      >
       {activeTab === "Role Management" ? (
         <>
           <div className="cmp-access-role-grid">
@@ -415,6 +423,7 @@ export function AccessControlPage({ user }: { user: CmpUser }) {
           </Card>
         </div>
       ) : null}
+      </div>
     </>
   );
 }

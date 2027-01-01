@@ -1,0 +1,12 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Bootstrap production Super Admin",
+			"type": "shell",
+			"command": "read -rsp \"Paste production Neon DATABASE_URL (hidden): \" DATABASE_URL\nprintf '\\n'\nif [ -z \"$DATABASE_URL\" ]; then echo \"No URL entered; bootstrap aborted.\"; exit 2; fi\ncase \"$DATABASE_URL\" in postgres://*|postgresql://*) ;; *) echo \"Invalid URL format; expected a PostgreSQL connection URL. Bootstrap aborted.\"; exit 2 ;; esac\nexport DATABASE_URL CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP=true\nnpm run admin:bootstrap\nstatus=$?\nunset DATABASE_URL CMP_ENABLE_SUPER_ADMIN_BOOTSTRAP\nexit \"$status\"",
+			"args": [],
+			"isBackground": false
+		}
+	]
+}

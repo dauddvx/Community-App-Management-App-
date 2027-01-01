@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card.js";
+import { dateTime } from "../../components/feature-page.js";
 import { useToast } from "../../components/ui/toast.js";
 import { apiBaseUrl, apiUpload } from "../../services/cmp-api.js";
 
@@ -272,7 +273,7 @@ export function MaintenanceEvidencePanel({
           loading="lazy"
           src={`${apiBaseUrl}/complaints/${complaintId}/attachments/${attachment.id}`}
         />
-        <span>{attachment.originalName} · {new Date(attachment.createdAt).toLocaleDateString()}</span>
+        <span>{attachment.originalName} · {dateTime(attachment.createdAt)}</span>
       </a>
     );
   }
@@ -297,7 +298,7 @@ export function MaintenanceEvidencePanel({
           <div><dt>Property / unit</dt><dd>{propertyName} · {propertyCode}</dd></div>
           <div><dt>Category</dt><dd>{categoryName}</dd></div>
           <div><dt>Task status</dt><dd>{taskStatus ? attachmentLabel(taskStatus) : "Not assigned"}</dd></div>
-          <div><dt>Assigned</dt><dd>{assignedAt ? new Date(assignedAt).toLocaleString() : "Not assigned"}</dd></div>
+          <div><dt>Assigned</dt><dd>{assignedAt ? dateTime(assignedAt) : "Not assigned"}</dd></div>
           <div className="cmp-evidence-task-description"><dt>Description</dt><dd>{description}</dd></div>
         </dl>
 

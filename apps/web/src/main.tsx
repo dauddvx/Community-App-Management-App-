@@ -26,8 +26,9 @@ if (!rootElement) {
 }
 
 if (Capacitor.isNativePlatform()) {
-  void StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
-  void StatusBar.setBackgroundColor({ color: "#142d4e" }).catch(() => undefined);
+  const isDarkTheme = document.documentElement.dataset.theme === "dark";
+  void StatusBar.setStyle({ style: isDarkTheme ? Style.Light : Style.Dark }).catch(() => undefined);
+  void StatusBar.setBackgroundColor({ color: isDarkTheme ? "#171918" : "#F4F2ED" }).catch(() => undefined);
   void StatusBar.setOverlaysWebView({ overlay: false }).catch(() => undefined);
 }
 

@@ -2,14 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowDownRight,
-  ArrowUpRight,
   Bell,
-  Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  FileBarChart2,
   FileText,
   ShieldAlert,
   Users,
@@ -34,6 +31,7 @@ import { apiGet, apiPatch, apiPost } from "../../services/cmp-api.js";
 import {
   dateTime,
   ErrorNotice,
+  formatMoney,
   PageHeading
 } from "../../components/feature-page.js";
 
@@ -198,7 +196,8 @@ function EmptyState({
   );
 }
 
-export function AdminDashboardPage() {
+export function AdminDashboardPage({ user }: { user: CmpUser }) {
+  const navigate = useNavigate();
   const dashboard = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => apiGet<{ data: DashboardResult }>("/admin/dashboard").then((result) => result.data),
@@ -210,29 +209,49 @@ export function AdminDashboardPage() {
       .then((result) => result.data),
     staleTime: 30_000
   });
+  const isManager = user.role === "MANAGER";
+  const firstName = user.displayName.trim().split(/\s+/)[0] || "there";
+  const canAssignWorkers = isManager && user.permissions?.includes("ASSIGNMENTS:VIEW") === true;
+  const canViewComplaints = user.permissions?.includes("COMPLAINTS:VIEW") === true;
 
   return (
     <>
       <PageHeading
-        description="A live overview of maintenance activity across your organization."
-        eyebrow="ADMIN WORKSPACE"
-        title="Dashboard"
+        action={canAssignWorkers
+          ? <Button onClick={() => navigate("/task-assignments")}><Wrench size={15} /> Assign a worker</Button>
+          : canViewComplaints && !user.isOriginalSuperAdmin
+            ? <Button onClick={() => navigate("/complaints")}><ClipboardList size={15} /> View complaints</Button>
+            : undefined}
+        description={isManager
+          ? "Here are the open requests and team work that need attention."
+          : "Here is the latest activity in your community."}
+        eyebrow={user.isOriginalSuperAdmin ? "SUPER ADMIN" : isManager ? "OPERATIONS" : "ADMIN WORKSPACE"}
+        title={`Welcome, ${firstName}`}
       />
       {dashboard.isPending ? <LoadingCards /> : null}
       <ErrorNotice error={dashboard.error ?? recent.error} />
       {dashboard.data
         ? <div className="cmp-stat-grid">
-            <SummaryCard detail="All recorded requests" icon={ClipboardList} title="Complaints" value={dashboard.data.complaintCount} />
             <SummaryCard detail="Not closed or rejected" icon={ArrowDownRight} title="Open complaints" tone="amber" value={dashboard.data.openComplaintCount} />
-            <SummaryCard detail="Active organization accounts" icon={Users} title="Clients" tone="teal" value={dashboard.data.activeClientCount} />
-            <SummaryCard detail="Active organization accounts" icon={Wrench} title="Maintenance staff" tone="green" value={dashboard.data.activeStaffCount} />
+            <SummaryCard
+              detail="Active organization team"
+              icon={Wrench}
+              title="Maintenance staff"
+              tone="teal"
+              value={dashboard.data.activeStaffCount}
+            />
+            {!isManager
+              ? <SummaryCard detail="Active organization accounts" icon={Users} title="Clients" tone="green" value={dashboard.data.activeClientCount} />
+              : null}
           </div>
         : null}
       <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
         <Card>
           <CardHeader>
-            <div><CardTitle>Recent complaints</CardTitle><CardDescription>Latest requests received by the organization.</CardDescription></div>
-            <Link className="cmp-back-link" to="/complaints">View all <ChevronRight size={14} /></Link>
+            <div><CardTitle>Recent complaints</CardTitle><CardDescription>New requests and their current status.</CardDescription></div>
+            {!user.isOriginalSuperAdmin
+              ? <Link className="cmp-back-link" to="/complaints">View all <ChevronRight size={14} /></Link>
+              : null}
           </CardHeader>
           <CardContent className="flush">
             {recent.isPending
@@ -256,15 +275,6 @@ export function AdminDashboardPage() {
                 : <EmptyState description="New organization requests will appear here." title="No complaints yet" />}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader><div><CardTitle>Quick access</CardTitle><CardDescription>Common administration tasks.</CardDescription></div></CardHeader>
-          <CardContent className="cmp-workspace-quick-links">
-            <Link to="/task-assignments"><Wrench size={17} /> Review task assignments <ChevronRight size={15} /></Link>
-            <Link to="/clients"><Users size={17} /> Browse clients <ChevronRight size={15} /></Link>
-            <Link to="/violations"><Building2 size={17} /> Manage violations <ChevronRight size={15} /></Link>
-            <Link to="/reports"><FileBarChart2 size={17} /> Organization reports <ChevronRight size={15} /></Link>
-          </CardContent>
-        </Card>
       </div>
     </>
   );
@@ -273,7 +283,7 @@ export function AdminDashboardPage() {
 export function ClientDashboardPage({ user }: { user: CmpUser }) {
   const navigate = useNavigate();
   const billing = useQuery({
-    queryKey: ["client-dashboard-billing"],
+    queryKey: ["client-billing-summary"],
     queryFn: () => apiGet<{ data: {
       totalInvoices: number;
       pendingPayments: number;
@@ -289,38 +299,37 @@ export function ClientDashboardPage({ user }: { user: CmpUser }) {
       .then((result) => result.data),
     staleTime: 30_000
   });
-  const violations = useQuery({
-    queryKey: ["client-dashboard-violations"],
-    queryFn: () => apiGet<{ data: { violations: Array<{ id: string; title: string; status: string; createdAt: string }>; pagination: Pagination } }>("/client/violations?page=1&pageSize=5")
-      .then((result) => result.data),
-    staleTime: 30_000
-  });
-
   return (
     <>
       <PageHeading
         action={<Button onClick={() => navigate("/complaints/new")}><ClipboardList size={15} /> Submit a complaint</Button>}
-        description="Track requests and notices for your properties."
+        description="Submit a complaint, follow its progress, and check your bills."
         eyebrow="YOUR COMMUNITY"
-        title={`Welcome, ${user.displayName.split(" ")[0]}`}
+        title={`Welcome, ${user.displayName.trim().split(/\s+/)[0] || "there"}`}
       />
-      {complaints.isPending || violations.isPending || billing.isPending ? <LoadingCards count={2} /> : null}
-      <ErrorNotice error={complaints.error ?? violations.error ?? billing.error} />
-      <div className="cmp-stat-grid cmp-workspace-client-stats">
-        <SummaryCard detail="All requests in your history" icon={ClipboardList} title="My complaints" value={complaints.data?.pagination.total ?? "—"} />
-        <SummaryCard detail="Notices associated with your properties" icon={Bell} title="Violation notices" tone="amber" value={violations.data?.pagination.total ?? "—"} />
-        <SummaryCard detail="Approved and issued invoices" icon={FileText} title="My invoices" value={billing.data?.totalInvoices ?? "—"} />
-        <SummaryCard
-          detail="Issued balances awaiting payment"
-          icon={ArrowDownRight}
-          title="Outstanding"
-          tone="teal"
-          value={billing.data
-            ? new Intl.NumberFormat(undefined, { style: "currency", currency: billing.data.currency }).format(Number(billing.data.outstandingAmount))
-            : "—"}
-        />
-      </div>
-      <Link className="cmp-back-link" to="/my-invoices">View bills and invoices <ChevronRight size={14} /></Link>
+      {complaints.isPending || billing.isPending ? <LoadingCards count={2} /> : null}
+      <ErrorNotice error={complaints.error ?? billing.error} />
+      {!complaints.isPending && !billing.isPending
+        ? <div className="cmp-stat-grid cmp-workspace-client-stats">
+            <SummaryCard detail="Requests in your history" icon={ClipboardList} title="My complaints" value={complaints.data?.pagination.total ?? "—"} />
+            <SummaryCard
+              detail="Bills waiting for payment"
+              icon={FileText}
+              title="Bills to pay"
+              tone="amber"
+              value={billing.data?.pendingPayments ?? "—"}
+            />
+            <SummaryCard
+              detail="Total amount due"
+              icon={ArrowDownRight}
+              title="Outstanding balance"
+              tone="teal"
+              value={billing.data
+                ? formatMoney(billing.data.outstandingAmount, billing.data.currency)
+                : "—"}
+            />
+          </div>
+        : null}
       <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
         <Card>
           <CardHeader>
@@ -347,27 +356,13 @@ export function ClientDashboardPage({ user }: { user: CmpUser }) {
               : null}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader><div><CardTitle>Property notices</CardTitle><CardDescription>Recent notices that may need your attention.</CardDescription></div><Link className="cmp-back-link" to="/violations">View notices <ChevronRight size={14} /></Link></CardHeader>
-          <CardContent className="cmp-workspace-activity-list">
-            {(violations.data?.violations ?? []).slice(0, 4).map((violation) => (
-              <Link className="cmp-workspace-activity" key={violation.id} to={`/violations/${violation.id}`}>
-                <span className="cmp-workspace-activity-icon amber"><Bell size={16} /></span>
-                <span className="cmp-workspace-activity-copy"><strong>{violation.title}</strong><small>{dateTime(violation.createdAt)}</small></span>
-                <StatusBadge status={violation.status} />
-              </Link>
-            ))}
-            {!violations.isPending && violations.data?.violations.length === 0
-              ? <EmptyState description="There are no notices associated with your properties." title="All clear" />
-              : null}
-          </CardContent>
-        </Card>
       </div>
     </>
   );
 }
 
-export function StaffDashboardPage() {
+export function StaffDashboardPage({ user }: { user: CmpUser }) {
+  const navigate = useNavigate();
   const tasks = useQuery({
     queryKey: ["staff-dashboard-tasks"],
     queryFn: () => apiGet<{ data: {
@@ -380,30 +375,36 @@ export function StaffDashboardPage() {
         complaint: { id: string; title: string; status: string; clientProperty: { property: { name: string; city: string } } };
       }>;
       pagination: Pagination;
-    } }>("/staff/tasks?pageSize=100").then((result) => result.data),
+    } }>("/staff/tasks?page=1&pageSize=5").then((result) => result.data),
     staleTime: 30_000
   });
   const active = tasks.data?.tasks ?? [];
-  const inProgress = active.filter((task) => task.status === "IN_PROGRESS");
-  const urgent = active.filter((task) => task.priority === "URGENT" || task.priority === "HIGH");
+  const isFieldWorker = user.role === "FIELD_WORKER";
+  const firstName = user.displayName.trim().split(/\s+/)[0] || "there";
 
   return (
     <>
       <PageHeading
-        description="Your current assignments, deadlines, and completed maintenance work."
-        eyebrow="MAINTENANCE WORKSPACE"
-        title="Dashboard"
+        action={<Button onClick={() => navigate(isFieldWorker ? "/violations/report" : "/tasks")}>
+          {isFieldWorker ? <ShieldAlert size={15} /> : <Wrench size={15} />}
+          {isFieldWorker ? "Report a violation" : "Open my tasks"}
+        </Button>}
+        description={isFieldWorker
+          ? "Review assigned field work and report premises issues when you find them."
+          : "See your assigned maintenance work and open a task to update its progress."}
+        eyebrow={isFieldWorker ? "FIELD WORKSPACE" : "MAINTENANCE WORKSPACE"}
+        title={`Welcome, ${firstName}`}
       />
-      {tasks.isPending ? <LoadingCards count={3} /> : null}
+      {tasks.isPending ? <LoadingCards count={1} /> : null}
       <ErrorNotice error={tasks.error} />
-      <div className="cmp-stat-grid cmp-workspace-client-stats">
-        <SummaryCard detail="Currently assigned and active" icon={Wrench} title="Active tasks" tone="teal" value={tasks.data?.pagination.total ?? "—"} />
-        <SummaryCard detail="Work currently underway" icon={ArrowUpRight} title="In progress" tone="amber" value={inProgress.length} />
-        <SummaryCard detail="High or urgent priority" icon={CheckCircle2} title="Priority attention" tone="green" value={urgent.length} />
-      </div>
+      {!tasks.isPending
+        ? <div className="cmp-stat-grid cmp-workspace-client-stats cmp-workspace-staff-stats">
+            <SummaryCard detail="Assigned work, across all pages" icon={Wrench} title="My tasks" tone="teal" value={tasks.data?.pagination.total ?? "—"} />
+          </div>
+        : null}
       <Card className="cmp-workspace-task-overview">
         <CardHeader>
-          <div><CardTitle>Next up</CardTitle><CardDescription>Open a task to review location and instructions.</CardDescription></div>
+          <div><CardTitle>Next up</CardTitle><CardDescription>Open a task to review its location and instructions.</CardDescription></div>
           <Link className="cmp-back-link" to="/tasks">All assigned tasks <ChevronRight size={14} /></Link>
         </CardHeader>
         <CardContent className="cmp-workspace-activity-list">
@@ -591,9 +592,9 @@ export function ReportsPage() {
       ["Active appeals", String(report.totals.activeAppeals)],
       ["Fine proposals", String(report.totals.finesProposed)],
       ["Approved fines", String(report.totals.finesApproved)],
-      ["Approved fine amount", `${report.currency} ${report.totals.fineAmount}`],
-      ["Collected fine amount", `${report.currency} ${report.totals.collectedAmount}`],
-      ["Outstanding fine amount", `${report.currency} ${report.totals.outstandingFineAmount}`],
+      ["Approved fine amount", formatMoney(report.totals.fineAmount, report.currency)],
+      ["Collected fine amount", formatMoney(report.totals.collectedAmount, report.currency)],
+      ["Outstanding fine amount", formatMoney(report.totals.outstandingFineAmount, report.currency)],
       [],
       ["Category", "Count"],
       ...report.categoryCounts.map((row) => [row.name, String(row.count)]),
@@ -621,13 +622,7 @@ export function ReportsPage() {
       <ErrorNotice error={query.error} />
       {query.data
         ? <>
-            <div className="cmp-stat-grid">
-              <SummaryCard detail="All recorded requests" icon={ClipboardList} title="Complaints" value={query.data.complaintCount} />
-              <SummaryCard detail="Still open" icon={ArrowDownRight} title="Open complaints" tone="amber" value={query.data.openComplaintCount} />
-              <SummaryCard detail="Active clients" icon={Users} title="Clients" tone="teal" value={query.data.activeClientCount} />
-              <SummaryCard detail="Active staff" icon={Wrench} title="Maintenance staff" tone="green" value={query.data.activeStaffCount} />
-            </div>
-            <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
+            <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid cmp-workspace-report-grid">
               <Card>
                 <CardHeader><div><CardTitle>Complaint status</CardTitle><CardDescription>Distribution across all current organization complaints.</CardDescription></div></CardHeader>
                 <CardContent className="cmp-workspace-bars">
@@ -640,20 +635,6 @@ export function ReportsPage() {
                         </div>
                       ))
                     : <EmptyState description="Status totals will appear after requests are submitted." title="No complaint data" />}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><div><CardTitle>Violation status</CardTitle><CardDescription>Current premises notice lifecycle totals.</CardDescription></div></CardHeader>
-                <CardContent className="cmp-workspace-bars">
-                  {query.data.violationStatusCounts.length
-                    ? query.data.violationStatusCounts.map(({ status, count }) => (
-                        <div className="cmp-workspace-bar-row" key={status}>
-                          <span>{label(status)}</span>
-                          <span className="cmp-workspace-bar-track"><span className="is-teal" style={{ width: `${Math.max(2, count / Math.max(1, query.data.violationStatusCounts.reduce((sum, item) => sum + item.count, 0)) * 100)}%` }} /></span>
-                          <strong>{count}</strong>
-                        </div>
-                      ))
-                    : <EmptyState description="No violation notices have been recorded." title="No violation data" />}
                 </CardContent>
               </Card>
             </div>
@@ -688,8 +669,8 @@ export function ReportsPage() {
                           <div className="cmp-billing-summary-grid">
                             <div><span>Fine proposals</span><strong>{violationReport.data.totals.finesProposed}</strong></div>
                             <div><span>Approved fines</span><strong>{violationReport.data.totals.finesApproved}</strong></div>
-                            <div><span>Collected</span><strong>{violationReport.data.currency} {violationReport.data.totals.collectedAmount}</strong></div>
-                            <div><span>Outstanding fines</span><strong>{violationReport.data.currency} {violationReport.data.totals.outstandingFineAmount}</strong></div>
+                            <div><span>Collected</span><strong>{formatMoney(violationReport.data.totals.collectedAmount, violationReport.data.currency)}</strong></div>
+                            <div><span>Outstanding fines</span><strong>{formatMoney(violationReport.data.totals.outstandingFineAmount, violationReport.data.currency)}</strong></div>
                           </div>
                           <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
                             <Card>
@@ -716,6 +697,26 @@ export function ReportsPage() {
                                   </div>
                                 ))}
                                 {violationReport.data.propertyCounts.length === 0 ? <EmptyState description="No properties match this period." title="No property data" /> : null}
+                              </CardContent>
+                            </Card>
+                            <Card>
+                              <CardHeader><div><CardTitle>Status distribution</CardTitle><CardDescription>Violation workflow status in the selected period.</CardDescription></div></CardHeader>
+                              <CardContent className="cmp-workspace-bars">
+                                {violationReport.data.statusCounts.map((row) => (
+                                  <div className="cmp-workspace-bar-row" key={row.name}>
+                                    <span>{label(row.name)}</span>
+                                    <span className="cmp-workspace-bar-track">
+                                      <span
+                                        className="is-teal"
+                                        style={{ width: `${Math.max(2, row.count / Math.max(1, violationReport.data.totals.violations) * 100)}%` }}
+                                      />
+                                    </span>
+                                    <strong>{row.count}</strong>
+                                  </div>
+                                ))}
+                                {violationReport.data.statusCounts.length === 0
+                                  ? <EmptyState description="No violations match this period." title="No status data" />
+                                  : null}
                               </CardContent>
                             </Card>
                           </div>
@@ -773,6 +774,9 @@ export function AccountPage({ user, settings = false }: { user: CmpUser; setting
   return (
     <>
       <PageHeading
+        action={settings && user.permissions?.includes("ACCESS_CONTROL:MANAGE")
+          ? <Button onClick={() => navigate("/access-control")}><Users size={15} /> Manage user access</Button>
+          : undefined}
         description={settings
           ? "Manage your administrator account and employee access."
           : "View the account information used to sign in to your community workspace."}
@@ -790,8 +794,6 @@ export function AccountPage({ user, settings = false }: { user: CmpUser; setting
             <div><span>Role</span><strong>{roleNames[user.role]}</strong></div>
             <div><span>Account status</span><strong>{user.status === "ACTIVE" ? "Active" : user.status.replaceAll("_", " ").toLowerCase()}</strong></div>
             {user.isOriginalSuperAdmin ? <div><span>Account type</span><strong>Original Super Admin</strong></div> : null}
-            <div><span>Organization ID</span><strong className="cmp-account-id">{user.organizationId}</strong></div>
-            <div><span>Account ID</span><strong className="cmp-account-id">{user.id}</strong></div>
           </CardContent>
         </Card>
         <Card>
@@ -885,10 +887,6 @@ export function AccountPage({ user, settings = false }: { user: CmpUser; setting
                   <div className="cmp-form-actions"><Button disabled={passwordMutation.isPending} type="submit">{passwordMutation.isPending ? "Updating..." : "Change password"}</Button></div>
                 </form>
               </CardContent>
-            </Card>
-            <Card className="cmp-management-form-card">
-              <CardHeader><div><CardTitle>Employee access management</CardTitle><CardDescription>Invite employees, manage access, and update authorized employee roles.</CardDescription></div></CardHeader>
-              <CardContent><Link className="cmp-inline-link" to="/employees">Open employee management</Link></CardContent>
             </Card>
           </>
         : null}

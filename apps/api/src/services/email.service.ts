@@ -17,6 +17,14 @@ const transport = env.SMTP_HOST && env.SMTP_PORT && env.SMTP_FROM
     })
   : undefined;
 
+interface SmtpSendResult {
+  messageId: string;
+  accepted: Array<string | { address: string }>;
+  rejected: Array<string | { address: string }>;
+  pending?: Array<string | { address: string }>;
+  response: string;
+}
+
 export function isEmailConfigured(): boolean {
   return Boolean(transport && env.SMTP_FROM);
 }
@@ -25,6 +33,10 @@ export function ensureEmailConfigured(): void {
   if (!isEmailConfigured()) {
     throw new ApiError(503, "EMAIL_DELIVERY_NOT_CONFIGURED", "Email delivery is not configured.");
   }
+}
+
+function emailAddress(value: string | { address: string }): string {
+  return (typeof value === "string" ? value : value.address).toLowerCase();
 }
 
 export async function sendActionEmail(
@@ -63,8 +75,9 @@ export async function sendActionEmail(
         "If you were not expecting this invitation, you can ignore this email."
       ].join("\n")
     : `Use this link to ${purpose}: ${actionUrl}\n\nIf you did not request this, you can ignore this email.`;
+  let result: SmtpSendResult;
   try {
-    await mailTransport.sendMail({
+    result = await mailTransport.sendMail({
       from,
       to: recipient,
       subject,
@@ -72,10 +85,32 @@ export async function sendActionEmail(
     });
   } catch (error) {
     logger.error("Authentication email delivery failed", {
-      errorName: error instanceof Error ? error.name : "UnknownError"
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      ...(typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+        ? { errorCode: error.code }
+        : {}),
+      ...(typeof error === "object" && error !== null && "responseCode" in error &&
+        typeof error.responseCode === "number"
+        ? { smtpResponseCode: error.responseCode }
+        : {})
     });
     throw new ApiError(503, "EMAIL_DELIVERY_FAILED", "The requested email could not be delivered.");
   }
+
+  const recipientAccepted = result.accepted.some((address) => emailAddress(address) === recipient.toLowerCase());
+  const smtpResponseCode = /^\s*(\d{3})/.exec(result.response)?.[1];
+  const deliveryFields = {
+    messageId: result.messageId,
+    ...(smtpResponseCode ? { smtpResponseCode } : {}),
+    acceptedRecipientCount: result.accepted.length,
+    rejectedRecipientCount: result.rejected.length,
+    pendingRecipientCount: result.pending?.length ?? 0
+  };
+  if (!recipientAccepted) {
+    logger.error("SMTP did not accept authentication email recipient", deliveryFields);
+    throw new ApiError(503, "EMAIL_DELIVERY_FAILED", "The requested email could not be delivered.");
+  }
+  logger.info("SMTP accepted authentication email", deliveryFields);
 }
 
 export async function sendInvoiceEmail(input: {

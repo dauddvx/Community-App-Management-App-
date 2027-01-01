@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card.js";
-import { ErrorNotice, PageHeading, dateTime } from "../../components/feature-page.js";
+import { currentBillingMonth, ErrorNotice, formatMoney, PageHeading, dateTime } from "../../components/feature-page.js";
 import { useToast } from "../../components/ui/toast.js";
 import { apiDownload, apiGet, apiPatch, apiPost, apiUpload } from "../../services/cmp-api.js";
 
@@ -87,10 +87,6 @@ interface ComplaintBill {
   }>;
 }
 
-function formatMoney(amount: string | number, currency: string): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(amount));
-}
-
 function labelStatus(status: string): string {
   return status.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
@@ -101,10 +97,6 @@ function badgeVariant(status: string): "success" | "warning" | "danger" | "prima
   if (status === "REJECTED" || status === "VOID") return "danger";
   if (status === "OVERDUE") return "danger";
   return "outline";
-}
-
-function currentBillingMonth(): string {
-  return new Date().toISOString().slice(0, 7);
 }
 
 type BillLineDraft = {
@@ -639,11 +631,11 @@ export function ComplaintBillsPanel({ admin = false }: { admin?: boolean }) {
           </div> : null}
         </CardContent>
       </Card> : null}
-      {sendConfirmationInvoice ? <div aria-label="Confirm invoice delivery" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/55 p-4" role="dialog">
-        <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
+      {sendConfirmationInvoice ? <div aria-label="Confirm invoice delivery" aria-modal="true" className="cmp-modal-backdrop fixed inset-0 z-50 grid place-items-center bg-slate-950/55 p-4" role="dialog">
+        <div className="cmp-modal max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 sm:p-7">
           <h2 className="text-xl font-semibold text-slate-900">Confirm and send invoice</h2>
           <p className="mt-1 text-sm text-slate-600">Review the recipient and invoice preview before issuing this bill.</p>
-          <div className="mt-5 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+          <div className="cmp-modal-summary mt-5 grid gap-3 p-4 text-sm sm:grid-cols-2">
             <div><span className="text-slate-500">Invoice</span><strong className="block">{sendConfirmationInvoice.invoiceNumber}</strong></div>
             <div><span className="text-slate-500">Complaint</span><strong className="block">{sendConfirmationInvoice.complaint?.reference ?? "—"}</strong></div>
             <div><span className="text-slate-500">Property</span><strong className="block">{sendConfirmationInvoice.items[0]?.propertySnapshot ?? "—"}</strong></div>
