@@ -1,6 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Capacitor } from "@capacitor/core";
-import { StatusBar, Style } from "@capacitor/status-bar";
 import {
   Bell,
   Building2,
@@ -10,13 +8,11 @@ import {
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
-  Moon,
   Plus,
   ReceiptText,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sun,
   UserRound,
   Users,
   Wrench
@@ -27,18 +23,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Avatar } from "../../components/ui/avatar.js";
 import { Button } from "../../components/ui/button.js";
+import { ThemeToggle } from "../../components/ui/theme-toggle.js";
 import { useToast } from "../../components/ui/toast.js";
 import type { CmpRole, CmpUser } from "../../services/cmp-api.js";
 import { signOut } from "../../services/cmp-api.js";
 
 const allRoles: CmpRole[] = ["ADMIN", "CLIENT", "MANAGER", "WORKER", "FIELD_WORKER"];
-type Theme = "dark" | "light";
-
-function initialTheme(): Theme {
-  const savedTheme = window.localStorage.getItem("cmp-theme");
-  if (savedTheme === "dark" || savedTheme === "light") return savedTheme;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
 
 interface NavigationItem {
   label: string;
@@ -95,7 +85,6 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
   const location = useLocation();
   const toast = useToast();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [theme, setTheme] = useState<Theme>(initialTheme);
   const mobileNavRef = useRef<HTMLElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -196,18 +185,6 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
   }, [activeMobileIndex, primaryItems.length, showMore]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    window.localStorage.setItem("cmp-theme", theme);
-    document.querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#171918" : "#F4F2ED");
-    if (Capacitor.isNativePlatform()) {
-      void StatusBar.setStyle({ style: theme === "dark" ? Style.Light : Style.Dark }).catch(() => undefined);
-      void StatusBar.setBackgroundColor({ color: theme === "dark" ? "#171918" : "#F4F2ED" }).catch(() => undefined);
-    }
-  }, [theme]);
-
-  useEffect(() => {
     if (!moreOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -284,17 +261,7 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
             </span>
           </div>
           <div className="cmp-topbar-actions">
-            <Button
-              aria-label={theme === "dark" ? "Dark mode is on. Switch to light mode." : "Light mode is on. Switch to dark mode."}
-              aria-pressed={theme === "dark"}
-              className="cmp-icon-button cmp-theme-toggle"
-              onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")}
-              size="icon"
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              variant="outline"
-            >
-              {theme === "dark" ? <Moon aria-hidden="true" size={17} /> : <Sun aria-hidden="true" size={17} />}
-            </Button>
+            <ThemeToggle />
             {canViewNotifications ? (
               <NavLink
                 aria-label="Notifications"

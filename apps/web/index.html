@@ -11,7 +11,7 @@
         const savedTheme = localStorage.getItem("cmp-theme");
         const theme = savedTheme === "dark" || savedTheme === "light"
           ? savedTheme
-          : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          : "dark";
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = theme;
         const themeColor = document.querySelector('meta[name="theme-color"]');
