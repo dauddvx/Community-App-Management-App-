@@ -22,7 +22,8 @@ import {
   Wrench
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Avatar } from "../../components/ui/avatar.js";
 import { Button } from "../../components/ui/button.js";
@@ -42,33 +43,43 @@ function initialTheme(): Theme {
 interface NavigationItem {
   label: string;
   superAdminLabel?: string;
+  mobileLabel?: string;
+  superAdminMobileLabel?: string;
   path: string;
   icon: LucideIcon;
   permission?: string;
   roles: CmpRole[];
-  bottomRoles: CmpRole[];
   superAdminOnly?: boolean;
   hideForSuperAdmin?: boolean;
 }
 
 const navigationItems: NavigationItem[] = [
-  { label: "Dashboard", superAdminLabel: "Organization overview", path: "/dashboard", icon: LayoutDashboard, permission: "DASHBOARD:VIEW", roles: allRoles, bottomRoles: allRoles },
-  { label: "My Complaints", path: "/complaints", icon: ClipboardList, permission: "COMPLAINTS:VIEW", roles: ["ADMIN", "MANAGER", "CLIENT"], bottomRoles: ["ADMIN", "MANAGER", "CLIENT"], hideForSuperAdmin: true },
-  { label: "Submit Complaint", path: "/complaints/new", icon: Plus, permission: "COMPLAINTS:CREATE", roles: ["CLIENT"], bottomRoles: ["CLIENT"] },
-  { label: "Employees", superAdminLabel: "Users", path: "/employees", icon: Users, permission: "EMPLOYEES:VIEW", roles: ["ADMIN"], bottomRoles: ["ADMIN"] },
-  { label: "Assign Workers", path: "/task-assignments", icon: Wrench, permission: "ASSIGNMENTS:VIEW", roles: ["MANAGER"], bottomRoles: ["MANAGER"] },
-  { label: "Billing", path: "/billing", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["ADMIN"], bottomRoles: ["ADMIN"], hideForSuperAdmin: true },
-  { label: "Billing approvals", path: "/maintenance-bills", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["MANAGER"], bottomRoles: ["MANAGER"] },
-  { label: "My Bills", path: "/my-invoices", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["CLIENT"], bottomRoles: ["CLIENT"] },
-  { label: "Reports", path: "/reports", icon: FileBarChart2, permission: "REPORTS:VIEW", roles: ["ADMIN"], bottomRoles: [], hideForSuperAdmin: true },
-  { label: "Settings", path: "/settings", icon: Settings, permission: "ORGANIZATION_SETTINGS:MANAGE", roles: ["ADMIN"], bottomRoles: [] },
-  { label: "System management", superAdminLabel: "System access", path: "/access-control", icon: ShieldCheck, permission: "ACCESS_CONTROL:MANAGE", roles: ["ADMIN"], bottomRoles: [], superAdminOnly: true },
-  { label: "My Tasks", path: "/tasks", icon: Wrench, permission: "MAINTENANCE_TASKS:VIEW", roles: ["WORKER", "FIELD_WORKER"], bottomRoles: ["WORKER", "FIELD_WORKER"] },
-  { label: "Report Violation", path: "/violations/report", icon: ShieldAlert, permission: "VIOLATIONS:CREATE", roles: ["FIELD_WORKER"], bottomRoles: ["FIELD_WORKER"] },
-  { label: "My Reports", path: "/violations/reported", icon: ClipboardList, permission: "VIOLATIONS:VIEW", roles: ["FIELD_WORKER"], bottomRoles: [] },
-  { label: "Notifications", path: "/notifications", icon: Bell, permission: "NOTIFICATIONS:VIEW", roles: ["CLIENT", "WORKER", "FIELD_WORKER"], bottomRoles: [] },
-  { label: "My Profile", path: "/profile", icon: UserRound, roles: allRoles, bottomRoles: [] }
+  { label: "Dashboard", superAdminLabel: "Organization overview", mobileLabel: "Home", path: "/dashboard", icon: LayoutDashboard, permission: "DASHBOARD:VIEW", roles: allRoles },
+  { label: "My Complaints", mobileLabel: "Complaints", path: "/complaints", icon: ClipboardList, permission: "COMPLAINTS:VIEW", roles: ["ADMIN", "MANAGER", "CLIENT"], hideForSuperAdmin: true },
+  { label: "Submit Complaint", mobileLabel: "New", path: "/complaints/new", icon: Plus, permission: "COMPLAINTS:CREATE", roles: ["CLIENT"] },
+  { label: "Employees", superAdminLabel: "Users", path: "/employees", icon: Users, permission: "EMPLOYEES:VIEW", roles: ["ADMIN"] },
+  { label: "Assign Workers", mobileLabel: "Assign", path: "/task-assignments", icon: Wrench, permission: "ASSIGNMENTS:VIEW", roles: ["MANAGER"] },
+  { label: "Billing", path: "/billing", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["ADMIN"], hideForSuperAdmin: true },
+  { label: "Billing approvals", mobileLabel: "Billing", path: "/maintenance-bills", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["MANAGER"] },
+  { label: "My Bills", mobileLabel: "Bills", path: "/my-invoices", icon: ReceiptText, permission: "BILLING:VIEW", roles: ["CLIENT"] },
+  { label: "Reports", path: "/reports", icon: FileBarChart2, permission: "REPORTS:VIEW", roles: ["ADMIN"], hideForSuperAdmin: true },
+  { label: "Settings", path: "/settings", icon: Settings, permission: "ORGANIZATION_SETTINGS:MANAGE", roles: ["ADMIN"] },
+  { label: "System management", superAdminLabel: "System access", superAdminMobileLabel: "Access", path: "/access-control", icon: ShieldCheck, permission: "ACCESS_CONTROL:MANAGE", roles: ["ADMIN"], superAdminOnly: true },
+  { label: "My Tasks", mobileLabel: "Tasks", path: "/tasks", icon: Wrench, permission: "MAINTENANCE_TASKS:VIEW", roles: ["WORKER", "FIELD_WORKER"] },
+  { label: "Report Violation", mobileLabel: "Report", path: "/violations/report", icon: ShieldAlert, permission: "VIOLATIONS:CREATE", roles: ["FIELD_WORKER"] },
+  { label: "My Reports", mobileLabel: "Reports", path: "/violations/reported", icon: ClipboardList, permission: "VIOLATIONS:VIEW", roles: ["FIELD_WORKER"] },
+  { label: "Notifications", mobileLabel: "Updates", path: "/notifications", icon: Bell, permission: "NOTIFICATIONS:VIEW", roles: ["CLIENT", "WORKER", "FIELD_WORKER"] },
+  { label: "My Profile", mobileLabel: "Profile", path: "/profile", icon: UserRound, roles: allRoles }
 ];
+
+const mobileNavigationPaths: Record<CmpRole, string[]> = {
+  ADMIN: ["/dashboard", "/complaints", "/employees", "/billing"],
+  CLIENT: ["/dashboard", "/complaints", "/complaints/new", "/my-invoices", "/profile"],
+  MANAGER: ["/dashboard", "/complaints", "/task-assignments", "/maintenance-bills"],
+  WORKER: ["/dashboard", "/tasks", "/notifications", "/profile"],
+  FIELD_WORKER: ["/dashboard", "/tasks", "/violations/report", "/violations/reported"]
+};
+const superAdminMobileNavigationPaths = ["/dashboard", "/employees", "/access-control", "/profile"];
 
 function pathIsActive(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
@@ -85,6 +96,10 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
   const toast = useToast();
   const [moreOpen, setMoreOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [mobileIndicator, setMobileIndicator] = useState({ offset: 0, width: 0 });
   const logout = useMutation({
     mutationFn: signOut,
     onSuccess: () => {
@@ -117,10 +132,17 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
       label: user.isOriginalSuperAdmin ? item.superAdminLabel ?? item.label : item.label
     }));
   const sidebarItems = navItems.filter((item) => item.path !== "/notifications" && item.path !== "/profile");
-  const primaryItems = navItems.filter(({ bottomRoles }) => bottomRoles.includes(user.role));
-  const moreItems = navItems.filter(({ bottomRoles, path }) =>
-    !bottomRoles.includes(user.role) && path !== "/notifications"
+  const primaryPaths = user.isOriginalSuperAdmin
+    ? superAdminMobileNavigationPaths
+    : mobileNavigationPaths[user.role];
+  const primaryItems = primaryPaths.flatMap((path) => {
+    const item = navItems.find((candidate) => candidate.path === path);
+    return item ? [item] : [];
+  });
+  const moreItems = navItems.filter(({ path }) =>
+    !primaryItems.some((item) => item.path === path) && path !== "/notifications"
   );
+  const showMore = moreItems.length > 0 || primaryItems.length < 5;
   const canViewNotifications = navItems.some(({ path }) => path === "/notifications");
   const activePrimaryItem = [...primaryItems]
     .sort((left, right) => right.path.length - left.path.length)
@@ -137,10 +159,41 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
   const lacksRoutePermission = Boolean(
     currentRouteItem?.permission && !user.permissions?.includes(currentRouteItem.permission)
   );
+  const activeMobileIndex = moreOpen || (!activePrimaryItem && activeMoreItem)
+    ? primaryItems.length
+    : primaryItems.findIndex(({ path }) => path === activePrimaryItem?.path);
 
   useEffect(() => {
     setMoreOpen(false);
   }, [location.pathname]);
+
+  useLayoutEffect(() => {
+    const nav = mobileNavRef.current;
+    if (!nav || activeMobileIndex < 0) {
+      setMobileIndicator((current) => current.width === 0 ? current : { offset: 0, width: 0 });
+      return;
+    }
+
+    const updateIndicator = () => {
+      const activeItem = nav.querySelector<HTMLElement>(`[data-mobile-nav-index="${activeMobileIndex}"]`);
+      if (!activeItem) return;
+      const navRect = nav.getBoundingClientRect();
+      const itemRect = activeItem.getBoundingClientRect();
+      setMobileIndicator({
+        offset: itemRect.left - navRect.left - nav.clientLeft,
+        width: itemRect.width
+      });
+    };
+
+    updateIndicator();
+    const observer = new ResizeObserver(updateIndicator);
+    observer.observe(nav);
+    window.addEventListener("resize", updateIndicator);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateIndicator);
+    };
+  }, [activeMobileIndex, primaryItems.length, showMore]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -157,10 +210,27 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
   useEffect(() => {
     if (!moreOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMoreOpen(false);
+      if (event.key === "Escape") {
+        setMoreOpen(false);
+        moreButtonRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [moreOpen]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (
+        moreMenuRef.current?.contains(event.target) ||
+        moreButtonRef.current?.contains(event.target)
+      ) return;
+      setMoreOpen(false);
+    };
+    window.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer);
   }, [moreOpen]);
 
   return (
@@ -261,35 +331,61 @@ export function AuthenticatedLayout({ user }: { user: CmpUser }) {
           ) : <Outlet />}
         </div>
       </main>
-      <nav aria-label="Main navigation" className="cmp-mobile-nav">
-        {primaryItems.map(({ label, path, icon: Icon }) => (
-          <NavLink
-            aria-label={label}
-            className={`cmp-mobile-nav-item${activePrimaryItem?.path === path ? " is-active" : ""}`}
-            key={path}
-            to={path}
+      <nav
+        aria-label="Main navigation"
+        className="cmp-mobile-nav"
+        ref={mobileNavRef}
+        style={{ "--cmp-mobile-nav-count": primaryItems.length + Number(showMore) } as CSSProperties}
+      >
+        <span
+          aria-hidden="true"
+          className="cmp-mobile-nav-indicator"
+          style={{
+            width: `${mobileIndicator.width}px`,
+            transform: `translateX(${mobileIndicator.offset}px)`,
+            opacity: mobileIndicator.width > 0 ? 1 : 0
+          }}
+        />
+        {primaryItems.map((item, index) => {
+          const Icon = item.icon;
+          const itemLabel = user.isOriginalSuperAdmin
+            ? item.superAdminMobileLabel ?? item.mobileLabel ?? item.superAdminLabel ?? item.label
+            : item.mobileLabel ?? item.label;
+          return (
+            <NavLink
+              aria-label={item.label}
+              className={`cmp-mobile-nav-item${activePrimaryItem?.path === item.path ? " is-active" : ""}`}
+              data-mobile-nav-index={index}
+              key={item.path}
+              title={item.label}
+              to={item.path}
+            >
+              <Icon aria-hidden="true" size={18} strokeWidth={1.9} />
+              <span>{itemLabel}</span>
+            </NavLink>
+          );
+        })}
+        {showMore ? (
+          <button
+            aria-controls="cmp-more-menu"
+            aria-expanded={moreOpen}
+            aria-haspopup="true"
+            aria-label="More navigation options"
+            className={`cmp-mobile-nav-item${moreOpen || (!activePrimaryItem && activeMoreItem) ? " is-active" : ""}`}
+            data-mobile-nav-index={primaryItems.length}
+            onClick={() => setMoreOpen((open) => !open)}
+            ref={moreButtonRef}
+            type="button"
           >
-            <Icon aria-hidden="true" size={20} strokeWidth={1.9} />
-            <span>{label}</span>
-          </NavLink>
-        ))}
-        <button
-          aria-controls="cmp-more-menu"
-          aria-expanded={moreOpen}
-          aria-label="More navigation options"
-          className={`cmp-mobile-nav-item${moreOpen || (!activePrimaryItem && activeMoreItem) ? " is-active" : ""}`}
-          onClick={() => setMoreOpen((open) => !open)}
-          type="button"
-        >
-          <MoreHorizontal aria-hidden="true" size={20} strokeWidth={1.9} />
-          <span>More</span>
-        </button>
+            <MoreHorizontal aria-hidden="true" size={18} strokeWidth={1.9} />
+            <span>More</span>
+          </button>
+        ) : null}
       </nav>
       {moreOpen ? (
-        <div className="cmp-more-menu" id="cmp-more-menu">
+        <div aria-label="More navigation options" className="cmp-more-menu" id="cmp-more-menu" ref={moreMenuRef}>
           <div className="cmp-more-menu-heading">
-            <strong>More options</strong>
-            <span>{roleLabel}</span>
+            <strong>More</strong>
           </div>
           {moreItems.map(({ label, path, icon: Icon }) => (
             <NavLink

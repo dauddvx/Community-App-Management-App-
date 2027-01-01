@@ -198,6 +198,9 @@ function EmptyState({
 
 export function AdminDashboardPage({ user }: { user: CmpUser }) {
   const navigate = useNavigate();
+  const isManager = user.role === "MANAGER";
+  const canViewComplaints =
+    !user.isOriginalSuperAdmin && user.permissions?.includes("COMPLAINTS:VIEW") === true;
   const dashboard = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => apiGet<{ data: DashboardResult }>("/admin/dashboard").then((result) => result.data),
@@ -207,12 +210,11 @@ export function AdminDashboardPage({ user }: { user: CmpUser }) {
     queryKey: ["admin-dashboard-recent-complaints"],
     queryFn: () => apiGet<{ data: ComplaintListResult }>("/admin/complaints?page=1&pageSize=5")
       .then((result) => result.data),
+    enabled: canViewComplaints,
     staleTime: 30_000
   });
-  const isManager = user.role === "MANAGER";
   const firstName = user.displayName.trim().split(/\s+/)[0] || "there";
   const canAssignWorkers = isManager && user.permissions?.includes("ASSIGNMENTS:VIEW") === true;
-  const canViewComplaints = user.permissions?.includes("COMPLAINTS:VIEW") === true;
 
   return (
     <>
@@ -245,37 +247,37 @@ export function AdminDashboardPage({ user }: { user: CmpUser }) {
               : null}
           </div>
         : null}
-      <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
-        <Card>
-          <CardHeader>
-            <div><CardTitle>Recent complaints</CardTitle><CardDescription>New requests and their current status.</CardDescription></div>
-            {!user.isOriginalSuperAdmin
-              ? <Link className="cmp-back-link" to="/complaints">View all <ChevronRight size={14} /></Link>
-              : null}
-          </CardHeader>
-          <CardContent className="flush">
-            {recent.isPending
-              ? <div className="cmp-workspace-skeleton-list"><span /><span /><span /></div>
-              : recent.data?.complaints.length
-                ? <div className="cmp-workspace-table-wrap">
-                    <table className="cmp-table cmp-feature-table">
-                      <thead><tr><th>COMPLAINT</th><th>RESIDENT</th><th>STATUS</th><th>PRIORITY</th></tr></thead>
-                      <tbody>
-                        {recent.data.complaints.map((complaint) => (
-                          <tr key={complaint.id}>
-                            <td><Link className="cmp-feature-complaint-link" to={`/complaints/${complaint.id}`}><strong>{complaint.title}</strong><span>{complaint.reference}</span></Link></td>
-                            <td>{complaint.clientProperty.clientProfile.user.displayName}</td>
-                            <td><StatusBadge status={complaint.status} /></td>
-                            <td><StatusBadge status={complaint.priority} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                : <EmptyState description="New organization requests will appear here." title="No complaints yet" />}
-          </CardContent>
-        </Card>
-      </div>
+      {canViewComplaints ? (
+        <div className="cmp-dashboard-grid cmp-workspace-dashboard-grid">
+          <Card>
+              <CardHeader>
+                <div><CardTitle>Recent complaints</CardTitle><CardDescription>New requests and their current status.</CardDescription></div>
+                <Link className="cmp-back-link" to="/complaints">View all <ChevronRight size={14} /></Link>
+              </CardHeader>
+              <CardContent className="flush">
+                {recent.isPending
+                  ? <div className="cmp-workspace-skeleton-list"><span /><span /><span /></div>
+                  : recent.data?.complaints.length
+                    ? <div className="cmp-workspace-table-wrap">
+                        <table className="cmp-table cmp-feature-table">
+                          <thead><tr><th>COMPLAINT</th><th>RESIDENT</th><th>STATUS</th><th>PRIORITY</th></tr></thead>
+                          <tbody>
+                            {recent.data.complaints.map((complaint) => (
+                              <tr key={complaint.id}>
+                                <td><Link className="cmp-feature-complaint-link" to={`/complaints/${complaint.id}`}><strong>{complaint.title}</strong><span>{complaint.reference}</span></Link></td>
+                                <td>{complaint.clientProperty.clientProfile.user.displayName}</td>
+                                <td><StatusBadge status={complaint.status} /></td>
+                                <td><StatusBadge status={complaint.priority} /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    : <EmptyState description="New organization requests will appear here." title="No complaints yet" />}
+              </CardContent>
+          </Card>
+        </div>
+      ) : null}
     </>
   );
 }

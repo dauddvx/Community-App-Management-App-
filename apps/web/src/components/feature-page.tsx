@@ -71,9 +71,11 @@ function errorMessage(error: unknown): string {
 export function ErrorNotice({ error, showDetails = false }: { error: unknown; showDetails?: boolean }) {
   if (!error) return null;
   const details = showDetails && error instanceof ApiRequestError ? error.details : undefined;
+  const requestId = error instanceof ApiRequestError ? error.requestId : undefined;
   return (
     <div className="cmp-feature-error" role="alert">
       <div>{errorMessage(error)}</div>
+      {requestId ? <small className="cmp-feature-error-reference">Reference: {requestId}</small> : null}
       {details?.length
         ? <ul>{details.map((detail, index) => (
             <li key={`${detail.path}-${index}`}>

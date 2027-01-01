@@ -33,7 +33,8 @@ export class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
-    readonly details?: ApiErrorDetail[]
+    readonly details?: ApiErrorDetail[],
+    readonly requestId?: string
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -163,10 +164,10 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[] } } = {};
+    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[]; requestId?: string } } = {};
     try {
       payload = await readResponseJson<{
-        error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+        error?: { code?: string; message?: string; details?: ApiErrorDetail[]; requestId?: string };
       }>(response);
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
@@ -176,7 +177,8 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
       payload.error?.message ?? `Request failed with status ${response.status}.`,
       response.status,
       payload.error?.code,
-      payload.error?.details
+      payload.error?.details,
+      typeof payload.error?.requestId === "string" ? payload.error.requestId : undefined
     );
   }
   if (response.status === 204) {
@@ -242,10 +244,10 @@ export async function apiDownload(path: string): Promise<Blob> {
     }
   }
   if (!response.ok) {
-    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[] } } = {};
+    let payload: { error?: { code?: string; message?: string; details?: ApiErrorDetail[]; requestId?: string } } = {};
     try {
       payload = await readResponseJson<{
-        error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+        error?: { code?: string; message?: string; details?: ApiErrorDetail[]; requestId?: string };
       }>(response);
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
@@ -254,7 +256,8 @@ export async function apiDownload(path: string): Promise<Blob> {
       payload.error?.message ?? `Request failed with status ${response.status}.`,
       response.status,
       payload.error?.code,
-      payload.error?.details
+      payload.error?.details,
+      typeof payload.error?.requestId === "string" ? payload.error.requestId : undefined
     );
   }
   try {
